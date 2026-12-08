@@ -313,6 +313,7 @@ input.is-mono,
 
 /* Sidebar */
 .sidebar-toggle,
+.btn.sidebar-toggle,
 .sidebar-backdrop {
   display: none;
 }
@@ -1258,7 +1259,8 @@ dialog.modal::backdrop {
 }
 
 @media (max-width: 900px) {
-  .sidebar-toggle {
+  .sidebar-toggle,
+  .btn.sidebar-toggle {
     display: inline-flex;
   }
 
