@@ -71,7 +71,7 @@ public class SecurityConfig {
 
                         // Inventario (CUS-07) y comprobantes (CUS-08)
                         .requestMatchers(HttpMethod.GET, "/api/inventario/productos").authenticated()
-                        .requestMatchers(HttpMethod.POST, "/api/inventario/comprobantes")
+                        .requestMatchers("/api/inventario/comprobantes", "/api/inventario/comprobantes/**")
                         .hasAnyRole(RECEPCIONISTA, FARMACIA, ADMIN)
                         .requestMatchers("/api/inventario/**").hasAnyRole(FARMACIA, ADMIN)
 

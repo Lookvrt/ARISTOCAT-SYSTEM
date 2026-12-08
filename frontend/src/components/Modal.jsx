@@ -1,9 +1,7 @@
 import { useEffect, useRef, useId } from 'react';
 import Alerta from './Alerta';
 
-// Ventana modal sobre el elemento <dialog> del navegador (maneja Esc y el foco).
-// Se muestra al montarse: el padre la renderiza solo cuando debe estar abierta.
-export default function Modal({ titulo, onCerrar, error = '', ancho = false, children }) {
+export default function Modal({ titulo, onCerrar, error = '', ancho = false, xl = false, children }) {
     const ref = useRef(null);
     const tituloId = useId();
 
@@ -18,14 +16,14 @@ export default function Modal({ titulo, onCerrar, error = '', ancho = false, chi
     return (
         <dialog
             ref={ref}
-            className={`modal ${ancho ? 'modal-wide' : ''}`}
+            className={`modal ${xl ? 'modal-xl' : ancho ? 'modal-wide' : ''}`}
             aria-labelledby={tituloId}
             onCancel={(e) => {
                 e.preventDefault();
                 onCerrar();
             }}
             onClick={(e) => {
-                if (e.target === ref.current) onCerrar(); // clic en el fondo oscuro
+                if (e.target === ref.current) onCerrar();
             }}
         >
             <div className="modal-inner">

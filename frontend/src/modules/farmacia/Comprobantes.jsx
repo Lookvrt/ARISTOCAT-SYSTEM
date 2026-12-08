@@ -1,20 +1,34 @@
 import { useState, useEffect, useMemo } from 'react';
 import axiosClient, { extractError } from '../../api/axiosClient';
 import Alerta, { useMensaje } from '../../components/Alerta';
+import Modal from '../../components/Modal';
 import PageHeader from '../../components/PageHeader';
+import TicketModal from '../../components/TicketModal';
 
-const SERVICIOS_RAPIDOS = [
-    { id: 'srv-consulta', clave: 'consulta', nombre: 'Consulta Médica General', precio: 50.0 },
-    { id: 'srv-vacuna', clave: 'vacuna', nombre: 'Vacunación / Desparasitación', precio: 65.0 },
-    { id: 'srv-estetica', clave: 'estética', nombre: 'Estética / Baño Medicado', precio: 45.0 },
-];
+function formatearFechaHora(valor) {
+    if (!valor) return '—';
+    const d = new Date(valor);
+    if (Number.isNaN(d.getTime())) return String(valor);
+    return d.toLocaleString('es-PE', {
+        dateStyle: 'short',
+        timeStyle: 'short',
+    });
+}
+
+function precioReferencialServicio(servicio = '') {
+    if (/vacuna|desparasit/i.test(servicio)) return 65.0;
+    if (/est[eé]tica|baño|grooming/i.test(servicio)) return 45.0;
+    return 50.0;
+}
 
 export default function Comprobantes({ citaInicial = null }) {
     // Catálogos y bandeja
     const [clientes, setClientes] = useState([]);
     const [mascotas, setMascotas] = useState([]);
     const [productos, setProductos] = useState([]);
-    const [citasPorCobrar, setCitasPorCobrar] = useState([]);
+    const [citas, setCitas] = useState([]);
+    const [historial, setHistorial] = useState([]);
+    const [endpointComprobantes, setEndpointComprobantes] = useState('/inventario/comprobantes');
     const [cargandoDatos, setCargandoDatos] = useState(true);
 
     const { msg, ok, error: mostrarError, limpiar } = useMensaje();
@@ -25,16 +39,20 @@ export default function Comprobantes({ citaInicial = null }) {
     const [nombreCliente, setNombreCliente] = useState('');
     const [citaSeleccionadaId, setCitaSeleccionadaId] = useState(null);
 
-    // Selector de producto
+    // Selector de producto del inventario
     const [productoId, setProductoId] = useState('');
     const [cantidadProd, setCantidadProd] = useState(1);
 
     // Detalle de comprobante
     const [items, setItems] = useState([]);
 
-    // Estado de emisión
+    // Estado de emisión y modales
     const [enviando, setEnviando] = useState(false);
-    const [comprobanteEmitido, setComprobanteEmitido] = useState(null);
+    const [modalHistorial, setModalHistorial] = useState(false);
+    const [busquedaHistorial, setBusquedaHistorial] = useState('');
+    const [detalleSeleccionado, setDetalleSeleccionado] = useState(null);
+    const [ticketActivo, setTicketActivo] = useState(null);
+    const [esReimpresion, setEsReimpresion] = useState(false);
 
     const mascotaDe = (c, listaMascotas = mascotas) =>
         c.mascota || listaMascotas.find((m) => m.idMascota === c.idMascota);
@@ -42,9 +60,22 @@ export default function Comprobantes({ citaInicial = null }) {
     const clienteDe = (m, listaClientes = clientes) =>
         m?.cliente || listaClientes.find((cli) => cli.idCliente === m?.idCliente);
 
+    const obtenerHistorial = async () => {
+        const rutas = ['/inventario/comprobantes', '/caja/comprobantes', '/farmacia/comprobantes'];
+        for (const ruta of rutas) {
+            try {
+                const { data } = await axiosClient.get(ruta);
+                setEndpointComprobantes(ruta);
+                setHistorial(Array.isArray(data) ? data : []);
+                return;
+            } catch (err) {
+                if (err?.response?.status !== 404) throw err;
+            }
+        }
+    };
+
     // Cargar una cita atendida hacia el formulario de cobro
     const cargarCitaEnCaja = (cita, listaMascotas = mascotas, listaClientes = clientes) => {
-        setComprobanteEmitido(null);
         limpiar();
 
         const idCita = cita.idCita ?? cita.id;
@@ -65,24 +96,22 @@ export default function Comprobantes({ citaInicial = null }) {
         setNombreCliente(nombre);
 
         const servicio = cita.tipoServicio || cita.motivo || 'Consulta Médica';
-        const coincide = SERVICIOS_RAPIDOS.find((s) =>
-            servicio.toLowerCase().includes(s.clave)
-        );
 
-        setItems([
+        setItems((prev) => [
             {
                 key: `cita-${idCita}`,
                 tipo: 'SERVICIO',
                 productoId: null,
                 descripcion: `Atención Veterinaria - ${servicio}`,
                 cantidad: 1,
-                precioUnitario: coincide ? coincide.precio : 50.0,
+                precioUnitario: precioReferencialServicio(servicio),
                 stockMax: null,
             },
+            ...prev.filter((i) => !String(i.key).startsWith('cita-')),
         ]);
     };
 
-    // Carga inicial de datos desde el backend con axiosClient (incluye token JWT)
+    // Carga inicial de datos desde el backend
     useEffect(() => {
         const cargarCatalogos = async () => {
             setCargandoDatos(true);
@@ -99,14 +128,14 @@ export default function Comprobantes({ citaInicial = null }) {
                 const listaProductos = Array.isArray(resProductos.data)
                     ? resProductos.data.map((x) => x.producto || x)
                     : [];
-                const atendidas = Array.isArray(resCitas.data)
-                    ? resCitas.data.filter((c) => (c.estado || '').toUpperCase() === 'ATENDIDA')
-                    : [];
+                const listaCitas = Array.isArray(resCitas.data) ? resCitas.data : [];
 
                 setClientes(listaClientes);
                 setMascotas(listaMascotas);
                 setProductos(listaProductos);
-                setCitasPorCobrar(atendidas);
+                setCitas(listaCitas);
+
+                await obtenerHistorial();
 
                 if (citaInicial) {
                     cargarCitaEnCaja(citaInicial, listaMascotas, listaClientes);
@@ -130,6 +159,23 @@ export default function Comprobantes({ citaInicial = null }) {
         cargarCatalogos();
     }, [citaInicial]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // Citas atendidas que aún no tienen comprobante emitido
+    const citasPorCobrar = useMemo(() => {
+        const citasYaCobradas = new Set(
+            historial
+                .map((h) => h.idCita ?? h.citaId ?? h.cita?.idCita)
+                .filter((id) => id != null)
+                .map(String)
+        );
+        return citas.filter((c) => {
+            const idCita = c.idCita ?? c.id;
+            return (
+                (c.estado || '').toUpperCase() === 'ATENDIDA' &&
+                !citasYaCobradas.has(String(idCita))
+            );
+        });
+    }, [citas, historial]);
+
     // Autocompletar cliente al ingresar DNI o RUC
     const handleDocumentoChange = (valor) => {
         const limpio = valor.replace(/\D/g, '');
@@ -148,32 +194,7 @@ export default function Comprobantes({ citaInicial = null }) {
         }
     };
 
-    // Añadir servicio rápido
-    const agregarServicioRapido = (servicio) => {
-        setComprobanteEmitido(null);
-        setItems((prev) => {
-            const existe = prev.find((i) => i.key === servicio.id);
-            if (existe) {
-                return prev.map((i) =>
-                    i.key === servicio.id ? { ...i, cantidad: i.cantidad + 1 } : i
-                );
-            }
-            return [
-                ...prev,
-                {
-                    key: servicio.id,
-                    tipo: 'SERVICIO',
-                    productoId: null,
-                    descripcion: servicio.nombre,
-                    cantidad: 1,
-                    precioUnitario: servicio.precio,
-                    stockMax: null,
-                },
-            ];
-        });
-    };
-
-    // Añadir producto de farmacia validando stock
+    // Añadir producto/ítem del inventario validando stock
     const agregarProducto = () => {
         limpiar();
         const prod = productos.find(
@@ -199,7 +220,6 @@ export default function Comprobantes({ citaInicial = null }) {
             return;
         }
 
-        setComprobanteEmitido(null);
         setItems((prev) => {
             if (yaEnCarrito) {
                 return prev.map((i) =>
@@ -239,14 +259,10 @@ export default function Comprobantes({ citaInicial = null }) {
         );
     };
 
-    const actualizarPrecio = (key, nuevoPrecio) => {
-        const precio = Math.max(0, Number(nuevoPrecio) || 0);
-        setItems((prev) =>
-            prev.map((i) => (i.key === key ? { ...i, precioUnitario: precio } : i))
-        );
-    };
-
     const eliminarItem = (key) => {
+        if (String(key).startsWith('cita-')) {
+            setCitaSeleccionadaId(null);
+        }
         setItems((prev) => prev.filter((i) => i.key !== key));
     };
 
@@ -271,7 +287,13 @@ export default function Comprobantes({ citaInicial = null }) {
         setCitaSeleccionadaId(null);
         setItems([]);
         limpiar();
-        setComprobanteEmitido(null);
+    };
+
+    // Cierra el modal del historial antes de abrir el ticket térmico 80mm
+    const abrirTicketDesdeHistorial = (comprobante) => {
+        setModalHistorial(false);
+        setEsReimpresion(true);
+        setTicketActivo(comprobante);
     };
 
     const handleEmitirComprobante = async (e) => {
@@ -279,7 +301,7 @@ export default function Comprobantes({ citaInicial = null }) {
         limpiar();
 
         if (items.length === 0) {
-            mostrarError('Agrega al menos un servicio o producto antes de emitir.');
+            mostrarError('Agrega al menos una cita atendida o un producto antes de emitir.');
             return;
         }
 
@@ -293,54 +315,61 @@ export default function Comprobantes({ citaInicial = null }) {
             return;
         }
 
+        const docFinal = documento || '00000000';
+        const clienteFinal = nombreCliente.trim() || 'CLIENTE VARIOS';
+
+        const detallesPayload = items.map((item) => ({
+            idProducto: item.productoId,
+            descripcion: item.descripcion,
+            cantidad: item.cantidad,
+            precioUnitario: item.precioUnitario,
+            subtotal: Number((item.cantidad * item.precioUnitario).toFixed(2)),
+        }));
+
+        const payload = {
+            tipoComprobante,
+            dniCliente: docFinal,
+            documentoCliente: docFinal,
+            nombreCliente: clienteFinal,
+            clienteNombre: clienteFinal,
+            idCita: citaSeleccionadaId,
+            subtotal: Number(subtotal.toFixed(2)),
+            igv: Number(igv.toFixed(2)),
+            total: Number(total.toFixed(2)),
+            items: detallesPayload,
+            detalles: detallesPayload,
+        };
+
         try {
             setEnviando(true);
-            // Payload alineado con ComprobanteRequest / ItemComprobanteRequest del backend
-            const payload = {
-                tipoComprobante,
-                dniCliente: documento || '00000000',
-                nombreCliente: nombreCliente.trim() || 'CLIENTE VARIOS',
-                idCita: citaSeleccionadaId,
-                items: items.map((item) => ({
-                    idProducto: item.productoId,
-                    descripcion: item.descripcion,
-                    cantidad: item.cantidad,
-                    precioUnitario: item.precioUnitario,
-                })),
+            const { data } = await axiosClient.post(endpointComprobantes, payload);
+
+            const ticketGenerado = {
+                ...payload,
+                ...data,
+                numeroDocumento: data?.dniCliente || data?.documentoCliente || docFinal,
+                fechaEmision: data?.fechaEmision || data?.fecha || new Date().toISOString(),
             };
 
-            const { data } = await axiosClient.post('/inventario/comprobantes', payload);
+            ok(
+                `${ticketGenerado.tipoComprobante === 'FACTURA' ? 'Factura' : 'Boleta'} ${
+                    ticketGenerado.numeroComprobante || ticketGenerado.numero || ''
+                } emitida correctamente.`
+            );
 
-            // El voucher se arma con lo que el backend registró (número correlativo, fecha y totales)
-            setComprobanteEmitido({
-                tipoComprobante: data.tipoComprobante,
-                numero: data.numeroComprobante,
-                fecha: new Date(data.fechaEmision).toLocaleString('es-PE'),
-                nombreCliente: data.nombreCliente,
-                numeroDocumento: data.dniCliente,
-                detalles: data.items.map((d) => ({
-                    cantidad: d.cantidad,
-                    descripcion: d.descripcion,
-                    subtotal: Number((d.cantidad * d.precioUnitario).toFixed(2)),
-                })),
-                subtotal: Number(data.subtotal),
-                igv: Number(data.igv),
-                total: Number(data.total),
-            });
+            setEsReimpresion(false);
+            setTicketActivo(ticketGenerado);
 
-            if (citaSeleccionadaId) {
-                setCitasPorCobrar((prev) =>
-                    prev.filter((c) => (c.idCita ?? c.id) !== citaSeleccionadaId)
-                );
-            }
-
-            ok(`${data.tipoComprobante === 'FACTURA' ? 'Factura' : 'Boleta'} ${data.numeroComprobante} emitida correctamente.`);
-
-            // Refresca el stock mostrado en el selector (el comprobante ya quedó emitido)
+            // Refresca productos e historial en segundo plano
             try {
-                const resProductos = await axiosClient.get('/inventario/productos');
+                const [resProductos] = await Promise.all([
+                    axiosClient.get('/inventario/productos'),
+                    obtenerHistorial(),
+                ]);
                 setProductos(
-                    Array.isArray(resProductos.data) ? resProductos.data.map((x) => x.producto || x) : []
+                    Array.isArray(resProductos.data)
+                        ? resProductos.data.map((x) => x.producto || x)
+                        : []
                 );
             } catch {
                 /* el stock se actualizará al recargar la pantalla */
@@ -357,6 +386,17 @@ export default function Comprobantes({ citaInicial = null }) {
         }
     };
 
+    const historialFiltrado = useMemo(() => {
+        const q = busquedaHistorial.trim().toLowerCase();
+        if (!q) return historial;
+        return historial.filter((comp) => {
+            const num = (comp.numeroComprobante || comp.numero || '').toLowerCase();
+            const cli = (comp.clienteNombre || comp.nombreCliente || comp.cliente || '').toLowerCase();
+            const doc = (comp.documentoCliente || comp.dniCliente || comp.documento || '').toLowerCase();
+            return num.includes(q) || cli.includes(q) || doc.includes(q);
+        });
+    }, [historial, busquedaHistorial]);
+
     return (
         <div>
             <PageHeader
@@ -367,6 +407,17 @@ export default function Comprobantes({ citaInicial = null }) {
                     <span className="material-symbols-outlined" aria-hidden="true">receipt_long</span>
                     Punto de venta
                 </span>
+                <button
+                    type="button"
+                    className="btn btn-outline btn-sm"
+                    onClick={() => {
+                        setDetalleSeleccionado(null);
+                        setModalHistorial(true);
+                    }}
+                >
+                    <span className="material-symbols-outlined" aria-hidden="true">history</span>
+                    Historial emitidos ({historial.length})
+                </button>
             </PageHeader>
 
             <Alerta msg={msg} onCerrar={limpiar} />
@@ -379,7 +430,12 @@ export default function Comprobantes({ citaInicial = null }) {
                             <span className="card-title-dot" />
                             Emitir comprobante
                         </h2>
-                        <div className="seg-tabs" role="tablist" aria-label="Tipo de comprobante">
+                        <div
+                            className="seg-tabs"
+                            style={{ marginBottom: 0 }}
+                            role="tablist"
+                            aria-label="Tipo de comprobante"
+                        >
                             <button
                                 type="button"
                                 role="tab"
@@ -412,6 +468,7 @@ export default function Comprobantes({ citaInicial = null }) {
                                     id="pos-doc"
                                     className="is-mono"
                                     type="text"
+                                    inputMode="numeric"
                                     maxLength={tipoComprobante === 'FACTURA' ? 11 : 8}
                                     value={documento}
                                     onChange={(e) => handleDocumentoChange(e.target.value)}
@@ -443,27 +500,7 @@ export default function Comprobantes({ citaInicial = null }) {
                             </div>
                         </div>
 
-                        {/* Servicios rápidos */}
-                        <div className="sub-box">
-                            <div className="sub-box-title">
-                                <span>Servicios rápidos</span>
-                                <span>Agregar en un clic</span>
-                            </div>
-                            <div className="pos-quick-services">
-                                {SERVICIOS_RAPIDOS.map((srv) => (
-                                    <button
-                                        key={srv.id}
-                                        type="button"
-                                        className="btn btn-outline btn-sm"
-                                        onClick={() => agregarServicioRapido(srv)}
-                                    >
-                                        + {srv.nombre} (S/ {srv.precio.toFixed(2)})
-                                    </button>
-                                ))}
-                            </div>
-                        </div>
-
-                        {/* Selector de productos de farmacia */}
+                        {/* Selector de productos del inventario */}
                         <div className="sub-box">
                             <div className="sub-box-title">
                                 <span>Agregar producto de farmacia</span>
@@ -518,7 +555,7 @@ export default function Comprobantes({ citaInicial = null }) {
                                 <tr>
                                     <th>Concepto</th>
                                     <th style={{ width: '90px' }}>Cant.</th>
-                                    <th style={{ width: '115px' }}>P. Unit.</th>
+                                    <th style={{ width: '105px' }}>P. Unit.</th>
                                     <th style={{ width: '105px' }}>Importe</th>
                                     <th style={{ width: '52px' }}></th>
                                 </tr>
@@ -527,7 +564,7 @@ export default function Comprobantes({ citaInicial = null }) {
                                 {items.length === 0 ? (
                                     <tr className="is-empty">
                                         <td colSpan={5}>
-                                            Selecciona una cita atendida, un servicio rápido o un producto.
+                                            Selecciona una cita atendida o un producto del inventario.
                                         </td>
                                     </tr>
                                 ) : (
@@ -542,8 +579,8 @@ export default function Comprobantes({ citaInicial = null }) {
                                                             : 'badge-ok'
                                                     }`}
                                                 >
-                                                        {item.tipo === 'SERVICIO' ? 'Servicio' : 'Farmacia'}
-                                                    </span>
+                                                    {item.tipo === 'SERVICIO' ? 'Servicio' : 'Farmacia'}
+                                                </span>
                                             </td>
                                             <td>
                                                 <input
@@ -557,17 +594,8 @@ export default function Comprobantes({ citaInicial = null }) {
                                                     className="table-input is-mono"
                                                 />
                                             </td>
-                                            <td>
-                                                <input
-                                                    type="number"
-                                                    step="0.50"
-                                                    min="0"
-                                                    value={item.precioUnitario}
-                                                    onChange={(e) =>
-                                                        actualizarPrecio(item.key, e.target.value)
-                                                    }
-                                                    className="table-input is-mono"
-                                                />
+                                            <td className="cell-num">
+                                                S/ {Number(item.precioUnitario).toFixed(2)}
                                             </td>
                                             <td className="cell-num">
                                                 S/ {(item.cantidad * item.precioUnitario).toFixed(2)}
@@ -632,9 +660,8 @@ export default function Comprobantes({ citaInicial = null }) {
                     </form>
                 </section>
 
-                {/* COLUMNA DERECHA (5fr): CITAS POR COBRAR + VISTA PREVIA / VOUCHER */}
+                {/* COLUMNA DERECHA (5fr): CITAS POR COBRAR */}
                 <div className="pos-side-column">
-                    {/* Panel Superior: Bandeja de citas atendidas */}
                     <section className="card" style={{ marginBottom: 0 }}>
                         <div className="card-header">
                             <h2 className="card-title">
@@ -687,133 +714,158 @@ export default function Comprobantes({ citaInicial = null }) {
                             </div>
                         )}
                     </section>
-
-                    {/* Panel Inferior: Voucher emitido o Vista previa en vivo */}
-                    <section className="card" style={{ marginBottom: 0 }}>
-                        <div className="card-header">
-                            <h2 className="card-title">
-                                <span className="card-title-dot" />
-                                {comprobanteEmitido ? 'Comprobante emitido' : 'Vista previa de ticket'}
-                            </h2>
-                            {comprobanteEmitido && (
-                                <span className="badge badge-ok">Emitido</span>
-                            )}
-                        </div>
-
-                        {comprobanteEmitido ? (
-                            <div className="voucher-preview emitido">
-                                <div className="voucher-header">
-                                    <strong>ARISTOCAT VETERINARIA</strong>
-                                    <span>{comprobanteEmitido.tipoComprobante} ELECTRÓNICA</span>
-                                    <code className="mono">{comprobanteEmitido.numero}</code>
-                                    <small>{comprobanteEmitido.fecha}</small>
-                                </div>
-
-                                <div className="voucher-client">
-                                    <div>
-                                        <strong>Cliente:</strong> {comprobanteEmitido.nombreCliente}
-                                    </div>
-                                    <div>
-                                        <strong>Doc.:</strong> {comprobanteEmitido.numeroDocumento}
-                                    </div>
-                                </div>
-
-                                <ul className="voucher-items">
-                                    {comprobanteEmitido.detalles.map((d, idx) => (
-                                        <li key={idx}>
-                                            <span>
-                                                {d.cantidad}x {d.descripcion}
-                                            </span>
-                                            <span className="mono">S/ {d.subtotal.toFixed(2)}</span>
-                                        </li>
-                                    ))}
-                                </ul>
-
-                                <div className="voucher-totals">
-                                    <div>
-                                        <span>Subtotal:</span>
-                                        <span className="mono">S/ {comprobanteEmitido.subtotal.toFixed(2)}</span>
-                                    </div>
-                                    <div>
-                                        <span>IGV (18%):</span>
-                                        <span className="mono">S/ {comprobanteEmitido.igv.toFixed(2)}</span>
-                                    </div>
-                                    <div className="voucher-total-final">
-                                        <span>TOTAL:</span>
-                                        <span className="mono">S/ {comprobanteEmitido.total.toFixed(2)}</span>
-                                    </div>
-                                </div>
-
-                                <div className="voucher-actions">
-                                    <button
-                                        type="button"
-                                        className="btn btn-outline btn-sm"
-                                        onClick={() => window.print()}
-                                    >
-                                        Imprimir
-                                    </button>
-                                    <button
-                                        type="button"
-                                        className="btn btn-primary btn-sm"
-                                        onClick={() => setComprobanteEmitido(null)}
-                                    >
-                                        Nuevo cobro
-                                    </button>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="voucher-preview borrador">
-                                <div className="voucher-header">
-                                    <strong>ARISTOCAT VETERINARIA</strong>
-                                    <span>{tipoComprobante} DE VENTA</span>
-                                </div>
-
-                                <div className="voucher-client">
-                                    <div>
-                                        <strong>Cliente:</strong> {nombreCliente || 'CLIENTE VARIOS'}
-                                    </div>
-                                    <div>
-                                        <strong>{tipoComprobante === 'FACTURA' ? 'RUC' : 'DNI'}:</strong>{' '}
-                                        {documento || '--------'}
-                                    </div>
-                                </div>
-
-                                <ul className="voucher-items">
-                                    {items.length === 0 ? (
-                                        <li className="cell-sub">Sin ítems agregados aún</li>
-                                    ) : (
-                                        items.map((item) => (
-                                            <li key={item.key}>
-                                                <span>
-                                                    {item.cantidad}x {item.descripcion}
-                                                </span>
-                                                <span className="mono">
-                                                    S/ {(item.cantidad * item.precioUnitario).toFixed(2)}
-                                                </span>
-                                            </li>
-                                        ))
-                                    )}
-                                </ul>
-
-                                <div className="voucher-totals">
-                                    <div>
-                                        <span>Op. Gravada:</span>
-                                        <span className="mono">S/ {subtotal.toFixed(2)}</span>
-                                    </div>
-                                    <div>
-                                        <span>IGV (18%):</span>
-                                        <span className="mono">S/ {igv.toFixed(2)}</span>
-                                    </div>
-                                    <div className="voucher-total-final">
-                                        <span>TOTAL:</span>
-                                        <span className="mono">S/ {total.toFixed(2)}</span>
-                                    </div>
-                                </div>
-                            </div>
-                        )}
-                    </section>
                 </div>
             </div>
+
+            {/* MODAL ENSANCHADO (xl): Historial de comprobantes emitidos */}
+            {modalHistorial && (
+                <Modal
+                    titulo="Historial de comprobantes emitidos"
+                    onCerrar={() => setModalHistorial(false)}
+                    xl
+                >
+                    <div className="toolbar">
+                        <div className="input-icon">
+                            <span className="material-symbols-outlined" aria-hidden="true">search</span>
+                            <input
+                                type="search"
+                                placeholder="Buscar por número (ej. B001-00000001) o nombre de cliente..."
+                                value={busquedaHistorial}
+                                onChange={(e) => setBusquedaHistorial(e.target.value)}
+                                autoFocus
+                            />
+                        </div>
+                    </div>
+
+                    <div className="table-wrap">
+                        <table>
+                            <thead>
+                            <tr>
+                                <th>Número</th>
+                                <th>Tipo</th>
+                                <th>Fecha</th>
+                                <th>Cliente</th>
+                                <th>Documento</th>
+                                <th>Total</th>
+                                <th>Acciones</th>
+                            </tr>
+                            </thead>
+                            <tbody>
+                            {historialFiltrado.length === 0 ? (
+                                <tr className="is-empty">
+                                    <td colSpan={7}>
+                                        {historial.length === 0
+                                            ? 'Aún no se han emitido comprobantes.'
+                                            : 'Ningún comprobante coincide con la búsqueda.'}
+                                    </td>
+                                </tr>
+                            ) : (
+                                historialFiltrado.map((comp, idx) => {
+                                    const num = comp.numeroComprobante || comp.numero || `COMP-${idx + 1}`;
+                                    const tipo = (comp.tipoComprobante || comp.tipo || 'BOLETA').toUpperCase();
+                                    const citaId = comp.idCita ?? comp.citaId ?? comp.cita?.idCita;
+                                    return (
+                                        <tr
+                                            key={comp.idComprobante || comp.id || num}
+                                            style={{ cursor: 'pointer' }}
+                                            onClick={() =>
+                                                setDetalleSeleccionado(
+                                                    detalleSeleccionado === comp ? null : comp
+                                                )
+                                            }
+                                        >
+                                            <td className="cell-code">{num}</td>
+                                            <td>
+                                                <span className={`badge ${tipo === 'FACTURA' ? 'badge-info' : 'badge-ok'}`}>
+                                                    {tipo}
+                                                </span>
+                                            </td>
+                                            <td className="cell-num">
+                                                {formatearFechaHora(comp.fechaEmision || comp.fecha)}
+                                            </td>
+                                            <td>
+                                                <span className="cell-main">
+                                                    {comp.clienteNombre || comp.nombreCliente || comp.cliente || 'Cliente General'}
+                                                </span>
+                                                {citaId && <span className="cell-sub">Cita #{citaId}</span>}
+                                            </td>
+                                            <td className="cell-num">
+                                                {comp.documentoCliente || comp.dniCliente || comp.documento || '—'}
+                                            </td>
+                                            <td className="cell-num">
+                                                <strong>S/ {Number(comp.total || 0).toFixed(2)}</strong>
+                                            </td>
+                                            <td className="cell-actions">
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-outline btn-sm"
+                                                    onClick={(e) => {
+                                                        e.stopPropagation();
+                                                        abrirTicketDesdeHistorial(comp);
+                                                    }}
+                                                >
+                                                    <span className="material-symbols-outlined" aria-hidden="true">print</span>
+                                                    Reimprimir
+                                                </button>
+                                            </td>
+                                        </tr>
+                                    );
+                                })
+                            )}
+                            </tbody>
+                        </table>
+                    </div>
+
+                    {detalleSeleccionado ? (
+                        <div className="voucher-box">
+                            <div className="card-header" style={{ marginBottom: '0.6rem' }}>
+                                <span className="voucher-title">
+                                    Desglose de {detalleSeleccionado.numeroComprobante || detalleSeleccionado.numero}
+                                </span>
+                                <button
+                                    type="button"
+                                    className="btn btn-primary btn-sm"
+                                    onClick={() => abrirTicketDesdeHistorial(detalleSeleccionado)}
+                                >
+                                    <span className="material-symbols-outlined" aria-hidden="true">print</span>
+                                    Ver ticket 80mm / Imprimir
+                                </button>
+                            </div>
+                            <ul className="voucher-items">
+                                {(detalleSeleccionado.detalles || detalleSeleccionado.items || []).map((d, i) => (
+                                    <li key={d.idDetalle || i}>
+                                        <span>{d.cantidad}x {d.descripcion}</span>
+                                        <span className="mono">
+                                            S/ {Number(d.subtotal ?? Number(d.cantidad) * Number(d.precioUnitario || 0)).toFixed(2)}
+                                        </span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                    ) : (
+                        <p className="card-hint" style={{ marginTop: '0.85rem' }}>
+                            Haz clic sobre un comprobante de la lista para ver sus ítems y desglose de importes.
+                        </p>
+                    )}
+
+                    <div className="modal-actions">
+                        <button
+                            type="button"
+                            className="btn btn-outline"
+                            onClick={() => setModalHistorial(false)}
+                        >
+                            Cerrar
+                        </button>
+                    </div>
+                </Modal>
+            )}
+
+            {/* Modal de Ticket térmico 80mm */}
+            <TicketModal
+                comprobante={ticketActivo}
+                esReimpresion={esReimpresion}
+                onClose={() => setTicketActivo(null)}
+            />
         </div>
     );
 }

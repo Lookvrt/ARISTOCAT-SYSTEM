@@ -21,13 +21,19 @@ public class InventarioCajaController {
     private final InventarioCajaService inventarioCajaService;
 
     @GetMapping("/productos")
-    public ResponseEntity<List<Map<String, Object>>> listarProductos() {
+    public ResponseEntity<List> listarProductos() {
         return ResponseEntity.ok(inventarioCajaService.listarInventarioConSemaforo());
     }
 
     @PostMapping("/productos")
     public ResponseEntity<Producto> guardarProducto(@RequestBody Producto producto) {
         return ResponseEntity.ok(inventarioCajaService.guardarProducto(producto));
+    }
+
+    @PutMapping("/productos/{idProducto}")
+    public ResponseEntity<Producto> actualizarProducto(@PathVariable Integer idProducto,
+                                                       @RequestBody Producto producto) {
+        return ResponseEntity.ok(inventarioCajaService.actualizarProducto(idProducto, producto));
     }
 
     @PatchMapping("/productos/{idProducto}/ingreso")
@@ -37,6 +43,11 @@ public class InventarioCajaController {
                                                   @RequestParam(required = false)
                                                   @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaVencimiento) {
         return ResponseEntity.ok(inventarioCajaService.registrarIngresoStock(idProducto, cantidad, codigoLote, fechaVencimiento));
+    }
+
+    @GetMapping("/comprobantes")
+    public ResponseEntity<List<ComprobanteResponse>> listarComprobantes() {
+        return ResponseEntity.ok(inventarioCajaService.listarComprobantes());
     }
 
     @PostMapping("/comprobantes")

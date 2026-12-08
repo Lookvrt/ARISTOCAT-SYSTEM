@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -39,7 +40,6 @@ public class InventarioCajaService {
 
     // CUS-07: Controlar Stock e Inventario (con Semáforo Preventivo)
     public List<Map<String, Object>> listarInventarioConSemaforo() {
-        // Lote con vencimiento más próximo de cada producto (solo lotes con unidades)
         Map<Integer, LoteProducto> proximoLote = new java.util.HashMap<>();
         for (LoteProducto l : loteDAO.findByCantidadGreaterThan(0)) {
             proximoLote.merge(l.getProducto().getIdProducto(), l,
@@ -73,6 +73,41 @@ public class InventarioCajaService {
     }
 
     @Transactional
+    public Producto actualizarProducto(Integer idProducto, Producto datos) {
+        Producto existente = productoDAO.findById(idProducto)
+                .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado."));
+
+        if (datos.getNombre() == null || datos.getNombre().isBlank()) {
+            throw new IllegalArgumentException("El nombre del producto es obligatorio.");
+        }
+        if (datos.getPrecioUnitario() == null || datos.getPrecioUnitario().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("El precio unitario debe ser mayor a S/ 0.00.");
+        }
+        if (datos.getStockMinimo() == null || datos.getStockMinimo() < 0) {
+            throw new IllegalArgumentException("El stock mínimo no puede ser negativo.");
+        }
+
+        if (datos.getCodigo() != null && !datos.getCodigo().isBlank()) {
+            String codigoNorm = datos.getCodigo().trim().toUpperCase();
+            productoDAO.findByCodigo(codigoNorm).ifPresent(otro -> {
+                if (!otro.getIdProducto().equals(idProducto)) {
+                    throw new IllegalArgumentException("Ya existe otro producto con el código " + codigoNorm);
+                }
+            });
+            existente.setCodigo(codigoNorm);
+        }
+
+        existente.setNombre(datos.getNombre().trim());
+        if (datos.getCategoria() != null && !datos.getCategoria().isBlank()) {
+            existente.setCategoria(datos.getCategoria().trim());
+        }
+        existente.setStockMinimo(datos.getStockMinimo());
+        existente.setPrecioUnitario(datos.getPrecioUnitario().setScale(2, RoundingMode.HALF_UP));
+
+        return productoDAO.save(existente);
+    }
+
+    @Transactional
     public Producto registrarIngresoStock(Integer idProducto, Integer cantidad, String codigoLote, LocalDate fechaVencimiento) {
         if (cantidad == null || cantidad <= 0) {
             throw new IllegalArgumentException("La cantidad de ingreso debe ser mayor a cero.");
@@ -84,8 +119,45 @@ public class InventarioCajaService {
         return productoDAO.save(prod);
     }
 
+    // CUS-08: Historial de comprobantes emitidos (más recientes primero)
+    @Transactional(readOnly = true)
+    public List<ComprobanteResponse> listarComprobantes() {
+        Map<Integer, List<DetalleComprobante>> detallesPorComprobante = detalleComprobanteDAO.findAll().stream()
+                .collect(Collectors.groupingBy(d -> d.getComprobante().getIdComprobante()));
+
+        return comprobanteDAO.findAllByOrderByFechaEmisionDescIdComprobanteDesc().stream()
+                .map(c -> {
+                    List<ItemComprobanteRequest> items = detallesPorComprobante
+                            .getOrDefault(c.getIdComprobante(), List.of())
+                            .stream()
+                            .map(d -> {
+                                ItemComprobanteRequest dto = new ItemComprobanteRequest();
+                                dto.setIdProducto(d.getProducto() != null ? d.getProducto().getIdProducto() : null);
+                                dto.setDescripcion(d.getDescripcion());
+                                dto.setCantidad(d.getCantidad());
+                                dto.setPrecioUnitario(d.getPrecioUnitario());
+                                return dto;
+                            })
+                            .toList();
+
+                    return ComprobanteResponse.builder()
+                            .idComprobante(c.getIdComprobante())
+                            .numeroComprobante(c.getNumeroComprobante())
+                            .tipoComprobante(c.getTipoComprobante())
+                            .fechaEmision(c.getFechaEmision())
+                            .dniCliente(c.getDocumentoCliente())
+                            .nombreCliente(c.getNombreCliente())
+                            .idCita(c.getCita() != null ? c.getCita().getIdCita() : null)
+                            .items(items)
+                            .subtotal(c.getSubtotal())
+                            .igv(c.getIgv())
+                            .total(c.getTotal())
+                            .build();
+                })
+                .toList();
+    }
+
     // CUS-08: Emitir Comprobante de Pago (<<include>> CUS-07)
-    // Todo ocurre en una sola transacción: si algo falla, no se descuenta stock ni se guarda el comprobante.
     @Transactional
     public ComprobanteResponse emitirComprobante(ComprobanteRequest request) {
         if (request.getItems() == null || request.getItems().isEmpty()) {
@@ -96,7 +168,7 @@ public class InventarioCajaService {
 
         String documento = request.getDniCliente() == null ? "" : request.getDniCliente().trim();
         if (documento.isEmpty() && "BOLETA".equals(tipo)) {
-            documento = "00000000"; // boleta a cliente varios
+            documento = "00000000";
         }
         if ("FACTURA".equals(tipo) && !documento.matches("\\d{11}")) {
             throw new IllegalArgumentException("Para emitir una factura se requiere un RUC válido de 11 dígitos.");
@@ -128,6 +200,8 @@ public class InventarioCajaService {
             item.setCantidad(cant);
 
             Producto prod = null;
+            BigDecimal precioUnitario;
+
             if (item.getIdProducto() != null) {
                 prod = productoDAO.findById(item.getIdProducto())
                         .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado en inventario."));
@@ -137,28 +211,30 @@ public class InventarioCajaService {
                 prod.setStockActual(prod.getStockActual() - cant);
                 productoDAO.save(prod);
                 loteService.descontarPorVencimiento(prod.getIdProducto(), cant);
-            }
 
-            if (item.getDescripcion() == null || item.getDescripcion().isBlank()) {
-                if (prod == null) {
+                // El precio de productos de inventario se toma siempre del catálogo
+                precioUnitario = prod.getPrecioUnitario();
+                if (item.getDescripcion() == null || item.getDescripcion().isBlank()) {
+                    item.setDescripcion(prod.getNombre());
+                }
+            } else {
+                if (item.getDescripcion() == null || item.getDescripcion().isBlank()) {
                     throw new IllegalArgumentException("Cada servicio del comprobante debe tener una descripción.");
                 }
-                item.setDescripcion(prod.getNombre());
+                if (item.getPrecioUnitario() == null) {
+                    throw new IllegalArgumentException("Indica el precio de: " + item.getDescripcion());
+                }
+                precioUnitario = item.getPrecioUnitario();
             }
+
             if (item.getDescripcion().length() > 200) {
                 throw new IllegalArgumentException("La descripción de un ítem no puede superar los 200 caracteres.");
             }
-            if (item.getPrecioUnitario() == null) {
-                if (prod == null) {
-                    throw new IllegalArgumentException("Indica el precio de: " + item.getDescripcion());
-                }
-                item.setPrecioUnitario(prod.getPrecioUnitario());
-            }
-            if (item.getPrecioUnitario().signum() < 0) {
+            if (precioUnitario.signum() < 0) {
                 throw new IllegalArgumentException("El precio no puede ser negativo: " + item.getDescripcion());
             }
 
-            BigDecimal precio = item.getPrecioUnitario().setScale(2, RoundingMode.HALF_UP);
+            BigDecimal precio = precioUnitario.setScale(2, RoundingMode.HALF_UP);
             item.setPrecioUnitario(precio);
             BigDecimal linea = precio.multiply(BigDecimal.valueOf(cant));
             total = total.add(linea);
@@ -172,12 +248,10 @@ public class InventarioCajaService {
                     .build());
         }
 
-        // Los precios incluyen IGV (18%)
         total = total.setScale(2, RoundingMode.HALF_UP);
         BigDecimal subtotal = total.divide(new BigDecimal("1.18"), 2, RoundingMode.HALF_UP);
         BigDecimal igv = total.subtract(subtotal);
 
-        // Numeración correlativa por serie: B001-00000001 (boleta) / F001-00000001 (factura)
         String serie = "FACTURA".equals(tipo) ? "F001" : "B001";
         int correlativo = comprobanteDAO.obtenerUltimoCorrelativo(serie) + 1;
         String numero = serie + "-" + String.format("%08d", correlativo);
@@ -200,11 +274,13 @@ public class InventarioCajaService {
         detalleComprobanteDAO.saveAll(detalles);
 
         return ComprobanteResponse.builder()
+                .idComprobante(comprobante.getIdComprobante())
                 .numeroComprobante(comprobante.getNumeroComprobante())
                 .tipoComprobante(comprobante.getTipoComprobante())
                 .fechaEmision(comprobante.getFechaEmision())
                 .dniCliente(comprobante.getDocumentoCliente())
                 .nombreCliente(comprobante.getNombreCliente())
+                .idCita(cita != null ? cita.getIdCita() : null)
                 .items(request.getItems())
                 .subtotal(comprobante.getSubtotal())
                 .igv(comprobante.getIgv())

@@ -44,6 +44,9 @@ export default function Inventario() {
     const [modalNuevo, setModalNuevo] = useState(false);
     const [productoForm, setProductoForm] = useState(PRODUCTO_VACIO);
 
+    // Modal: Editar producto en catálogo
+    const [modalEditar, setModalEditar] = useState(null);
+
     // Modal: Ingreso al Kardex
     const [modalIngreso, setModalIngreso] = useState(null); // { producto, cantidad, codigoLote, fechaVencimiento }
     const [errorModal, setErrorModal] = useState('');
@@ -124,6 +127,80 @@ export default function Inventario() {
             setModalNuevo(false);
             setProductoForm(PRODUCTO_VACIO);
             ok(`Producto "${nombreLimpio}" (${codigoNormalizado}) agregado al catálogo.`);
+            cargarInventario();
+        } catch (err) {
+            setErrorModal(extractError(err));
+        } finally {
+            setGuardando(false);
+        }
+    };
+
+    // --- Editar producto ---
+    const abrirModalEditar = (producto) => {
+        setErrorModal('');
+        setModalEditar({
+            idProducto: producto.idProducto,
+            codigo: producto.codigo || '',
+            nombre: producto.nombre || '',
+            categoria: CATEGORIAS.includes(producto.categoria) ? producto.categoria : 'Fármaco',
+            stockActual: producto.stockActual ?? 0,
+            stockMinimo: String(producto.stockMinimo ?? 5),
+            precioUnitario: String(Number(producto.precioUnitario ?? 0).toFixed(2)),
+        });
+    };
+
+    const codigoEditNormalizado = modalEditar ? modalEditar.codigo.trim().toUpperCase() : '';
+    const codigoEditDuplicado =
+        Boolean(modalEditar && codigoEditNormalizado) &&
+        inventario.some((row) => {
+            const p = row.producto || row;
+            return p.idProducto !== modalEditar.idProducto && p.codigo?.trim().toUpperCase() === codigoEditNormalizado;
+        });
+
+    const precioEditInvalido =
+        modalEditar &&
+        modalEditar.precioUnitario !== '' &&
+        (Number.isNaN(Number(modalEditar.precioUnitario)) || Number(modalEditar.precioUnitario) <= 0);
+
+    const stockMinEditInvalido =
+        modalEditar &&
+        (modalEditar.stockMinimo === '' ||
+            Number.isNaN(Number(modalEditar.stockMinimo)) ||
+            Number(modalEditar.stockMinimo) < 0);
+
+    const guardarEdicionProducto = async (e) => {
+        e.preventDefault();
+        if (!modalEditar || codigoEditDuplicado) return;
+
+        const nombreLimpio = modalEditar.nombre.trim();
+        const precio = Number(modalEditar.precioUnitario);
+        const stockMin = Number(modalEditar.stockMinimo);
+
+        if (!codigoEditNormalizado || !nombreLimpio) {
+            setErrorModal('Completa el código y el nombre del producto.');
+            return;
+        }
+        if (Number.isNaN(precio) || precio <= 0) {
+            setErrorModal('El precio unitario debe ser mayor a S/ 0.00.');
+            return;
+        }
+        if (Number.isNaN(stockMin) || stockMin < 0) {
+            setErrorModal('El stock mínimo no puede ser negativo.');
+            return;
+        }
+
+        setGuardando(true);
+        setErrorModal('');
+        try {
+            await axiosClient.put(`/inventario/productos/${modalEditar.idProducto}`, {
+                codigo: codigoEditNormalizado,
+                nombre: nombreLimpio,
+                categoria: modalEditar.categoria,
+                stockMinimo: Math.trunc(stockMin),
+                precioUnitario: Number(precio.toFixed(2)),
+            });
+            setModalEditar(null);
+            ok(`Producto "${nombreLimpio}" (${codigoEditNormalizado}) actualizado correctamente.`);
             cargarInventario();
         } catch (err) {
             setErrorModal(extractError(err));
@@ -297,7 +374,7 @@ export default function Inventario() {
                             <th>Precio</th>
                             <th>Caducidad</th>
                             <th>Estado</th>
-                            <th>Kardex</th>
+                            <th>Acciones</th>
                         </tr>
                         </thead>
                         <tbody>
@@ -351,13 +428,22 @@ export default function Inventario() {
                                             <span className={`badge ${claseSemaforo(sem)}`}>{etiquetaSemaforo(sem)}</span>
                                         </td>
                                         <td className="cell-actions">
-                                            <button
-                                                type="button"
-                                                className="btn btn-outline btn-sm"
-                                                onClick={() => abrirModalIngreso(p)}
-                                            >
-                                                + Ingreso
-                                            </button>
+                                            <div className="btn-group">
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-outline btn-sm"
+                                                    onClick={() => abrirModalIngreso(p)}
+                                                >
+                                                    + Ingreso
+                                                </button>
+                                                <button
+                                                    type="button"
+                                                    className="btn btn-outline btn-sm"
+                                                    onClick={() => abrirModalEditar(p)}
+                                                >
+                                                    Editar
+                                                </button>
+                                            </div>
                                         </td>
                                     </tr>
                                 );
@@ -527,6 +613,139 @@ export default function Inventario() {
                             >
                                 <span className="material-symbols-outlined" aria-hidden="true">add_box</span>
                                 {guardando ? 'Guardando...' : 'Guardar producto'}
+                            </button>
+                        </div>
+                    </form>
+                </Modal>
+            )}
+
+            {/* Modal: Editar producto */}
+            {modalEditar && (
+                <Modal
+                    titulo={`Editar producto · ${modalEditar.codigo}`}
+                    onCerrar={() => !guardando && setModalEditar(null)}
+                    error={errorModal}
+                >
+                    <form onSubmit={guardarEdicionProducto}>
+                        <div className="grid-form-2">
+                            <div className="form-group">
+                                <label htmlFor="edit-prod-codigo">Código</label>
+                                <input
+                                    id="edit-prod-codigo"
+                                    className="is-mono"
+                                    maxLength={30}
+                                    value={modalEditar.codigo}
+                                    onChange={(e) => {
+                                        setErrorModal('');
+                                        setModalEditar({ ...modalEditar, codigo: e.target.value });
+                                    }}
+                                    required
+                                />
+                            </div>
+
+                            <div className="form-group">
+                                <label htmlFor="edit-prod-categoria">Categoría</label>
+                                <select
+                                    id="edit-prod-categoria"
+                                    value={modalEditar.categoria}
+                                    onChange={(e) => {
+                                        setErrorModal('');
+                                        setModalEditar({ ...modalEditar, categoria: e.target.value });
+                                    }}
+                                >
+                                    {CATEGORIAS.map((cat) => (
+                                        <option key={cat} value={cat}>
+                                            {cat}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+
+                        {codigoEditDuplicado && (
+                            <div className="hint hint-danger" role="status" style={{ marginBottom: '0.75rem' }}>
+                                <span className="material-symbols-outlined" aria-hidden="true">error</span>
+                                Ya existe otro producto con el código {codigoEditNormalizado}.
+                            </div>
+                        )}
+
+                        <div className="form-group">
+                            <label htmlFor="edit-prod-nombre">Nombre del producto</label>
+                            <input
+                                id="edit-prod-nombre"
+                                maxLength={100}
+                                value={modalEditar.nombre}
+                                onChange={(e) => {
+                                    setErrorModal('');
+                                    setModalEditar({ ...modalEditar, nombre: e.target.value });
+                                }}
+                                required
+                            />
+                        </div>
+
+                        <div className="grid-form-2">
+                            <div className="form-group">
+                                <label htmlFor="edit-prod-stock-min">Stock mínimo de alerta</label>
+                                <input
+                                    id="edit-prod-stock-min"
+                                    className="is-mono"
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    value={modalEditar.stockMinimo}
+                                    onChange={(e) => {
+                                        setErrorModal('');
+                                        setModalEditar({ ...modalEditar, stockMinimo: e.target.value });
+                                    }}
+                                    required
+                                />
+                                {stockMinEditInvalido && <span className="field-error">Debe ser 0 o mayor.</span>}
+                            </div>
+
+                            <div className="form-group">
+                                <label htmlFor="edit-prod-precio">Precio unitario (S/)</label>
+                                <input
+                                    id="edit-prod-precio"
+                                    className="is-mono"
+                                    type="number"
+                                    min="0.01"
+                                    step="0.01"
+                                    value={modalEditar.precioUnitario}
+                                    onChange={(e) => {
+                                        setErrorModal('');
+                                        setModalEditar({ ...modalEditar, precioUnitario: e.target.value });
+                                    }}
+                                    required
+                                    autoFocus
+                                />
+                                {precioEditInvalido && <span className="field-error">Ingresa un precio mayor a S/ 0.00.</span>}
+                            </div>
+                        </div>
+
+                        <p className="field-hint">
+                            Stock actual: <strong className="mono">{modalEditar.stockActual}</strong> unidades (para modificar existencias usa «+ Ingreso» en el Kardex).
+                        </p>
+
+                        <div className="modal-actions">
+                            <button
+                                type="button"
+                                className="btn btn-outline"
+                                disabled={guardando}
+                                onClick={() => setModalEditar(null)}
+                            >
+                                Cancelar
+                            </button>
+                            <button
+                                type="submit"
+                                className="btn btn-primary"
+                                disabled={
+                                    guardando ||
+                                    codigoEditDuplicado ||
+                                    precioEditInvalido ||
+                                    stockMinEditInvalido
+                                }
+                            >
+                                {guardando ? 'Guardando...' : 'Guardar cambios'}
                             </button>
                         </div>
                     </form>
