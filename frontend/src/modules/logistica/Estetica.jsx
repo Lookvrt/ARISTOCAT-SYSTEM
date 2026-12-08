@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import axiosClient, { extractError } from '../../api/axiosClient';
 import Alerta, { useMensaje } from '../../components/Alerta';
+import { ModalConfirmar } from '../../components/Modal';
 import PageHeader from '../../components/PageHeader';
 
 const claseOrden = (estado) =>
@@ -9,6 +10,10 @@ const claseOrden = (estado) =>
 export default function Estetica() {
     const [ordenesEstetica, setOrdenesEstetica] = useState([]);
     const { msg, ok, error: mostrarError, limpiar } = useMensaje();
+
+    const [accionPendiente, setAccionPendiente] = useState(null); // { orden, nuevoEstado }
+    const [errorModal, setErrorModal] = useState('');
+    const [guardando, setGuardando] = useState(false);
 
     const cargarOrdenes = async () => {
         try {
@@ -23,13 +28,28 @@ export default function Estetica() {
         cargarOrdenes();
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-    const actualizarEstetica = async (idCita, estado) => {
+    const abrirModalEstado = (orden, nuevoEstado) => {
+        setErrorModal('');
+        setAccionPendiente({ orden, nuevoEstado });
+    };
+
+    const confirmarCambioEstado = async () => {
+        if (!accionPendiente) return;
+        const { orden, nuevoEstado } = accionPendiente;
+
+        setGuardando(true);
+        setErrorModal('');
         try {
-            await axiosClient.patch(`/logistica/estetica/${idCita}/estado`, null, { params: { estado } });
-            ok(`Orden #${idCita} actualizada: ${estado}.`);
+            await axiosClient.patch(`/logistica/estetica/${orden.idCita}/estado`, null, {
+                params: { estado: nuevoEstado },
+            });
+            setAccionPendiente(null);
+            ok(`Orden #${orden.idCita} actualizada: ${nuevoEstado}.`);
             cargarOrdenes();
         } catch (err) {
-            mostrarError(extractError(err));
+            setErrorModal(extractError(err));
+        } finally {
+            setGuardando(false);
         }
     };
 
@@ -41,10 +61,10 @@ export default function Estetica() {
                 titulo="Estética y spa animal"
                 descripcion="Seguimiento de órdenes de baño, peluquería y arreglo estético."
             >
-        <span className="badge badge-info">
-          <span className="material-symbols-outlined" aria-hidden="true">content_cut</span>
-          Grooming
-        </span>
+                <span className="badge badge-info">
+                    <span className="material-symbols-outlined" aria-hidden="true">content_cut</span>
+                    Grooming
+                </span>
             </PageHeader>
 
             <div className="kpi-strip">
@@ -88,7 +108,7 @@ export default function Estetica() {
                         <span className="card-title-dot" />
                         Órdenes de baño, peluquería y spa
                     </h2>
-                    <span className="card-hint">Actualización en un clic</span>
+                    <span className="card-hint">Confirmación previa al cambio</span>
                 </div>
 
                 <div className="table-wrap">
@@ -115,9 +135,9 @@ export default function Estetica() {
                                         <span className="cell-main">{o.mascota?.nombre || `Mascota #${o.idMascota}`}</span>
                                         {o.mascota?.especie && (
                                             <span className="cell-sub">
-                          {o.mascota.especie}
+                                                {o.mascota.especie}
                                                 {o.mascota.raza ? ` (${o.mascota.raza})` : ''}
-                        </span>
+                                            </span>
                                         )}
                                     </td>
                                     <td className="cell-num">{o.fechaHora?.replace('T', ' ').slice(0, 16)}</td>
@@ -133,14 +153,14 @@ export default function Estetica() {
                                                     type="button"
                                                     className="btn btn-outline btn-sm"
                                                     disabled={o.estado === 'En Proceso'}
-                                                    onClick={() => actualizarEstetica(o.idCita, 'En Proceso')}
+                                                    onClick={() => abrirModalEstado(o, 'En Proceso')}
                                                 >
                                                     En baño / corte
                                                 </button>
                                                 <button
                                                     type="button"
                                                     className="btn btn-accent btn-sm"
-                                                    onClick={() => actualizarEstetica(o.idCita, 'Atendida')}
+                                                    onClick={() => abrirModalEstado(o, 'Atendida')}
                                                 >
                                                     Finalizar
                                                 </button>
@@ -154,6 +174,30 @@ export default function Estetica() {
                     </table>
                 </div>
             </section>
+
+            {/* Modal: Confirmar cambio de estado en Estética */}
+            {accionPendiente && (
+                <ModalConfirmar
+                    titulo={
+                        accionPendiente.nuevoEstado === 'Atendida'
+                            ? `Finalizar orden #${accionPendiente.orden.idCita}`
+                            : `Iniciar atención · Orden #${accionPendiente.orden.idCita}`
+                    }
+                    mensaje={`¿Confirmas cambiar el estado de la orden de ${
+                        accionPendiente.orden.mascota?.nombre || `Mascota #${accionPendiente.orden.idMascota}`
+                    } a "${accionPendiente.nuevoEstado}"?`}
+                    textoConfirmar={
+                        guardando
+                            ? 'Actualizando...'
+                            : accionPendiente.nuevoEstado === 'Atendida'
+                                ? 'Sí, finalizar orden'
+                                : 'Sí, pasar a baño / corte'
+                    }
+                    error={errorModal}
+                    onConfirmar={confirmarCambioEstado}
+                    onCerrar={() => !guardando && setAccionPendiente(null)}
+                />
+            )}
         </div>
     );
 }

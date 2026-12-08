@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import axiosClient, { extractError } from '../../api/axiosClient';
 import Alerta, { useMensaje } from '../../components/Alerta';
-import Modal from '../../components/Modal';
+import Modal, { ModalConfirmar } from '../../components/Modal';
 import PageHeader from '../../components/PageHeader';
 
 const DESTINO_SEDE = 'Av. Universitaria / Antúnez de Mayolo - Los Olivos';
@@ -19,6 +19,10 @@ export default function RutasAristocar() {
     const [errorModal, setErrorModal] = useState('');
     const [guardando, setGuardando] = useState(false);
     const [rutaForm, setRutaForm] = useState(RUTA_VACIA);
+
+    const [accionRuta, setAccionRuta] = useState(null); // { ruta, nuevoEstado }
+    const [errorModalEstado, setErrorModalEstado] = useState('');
+    const [actualizandoEstado, setActualizandoEstado] = useState(false);
 
     const cargarTodo = async () => {
         try {
@@ -63,13 +67,28 @@ export default function RutasAristocar() {
         }
     };
 
-    const actualizarRuta = async (idHojaRuta, estadoTraslado) => {
+    const abrirModalEstadoRuta = (ruta, nuevoEstado) => {
+        setErrorModalEstado('');
+        setAccionRuta({ ruta, nuevoEstado });
+    };
+
+    const confirmarEstadoRuta = async () => {
+        if (!accionRuta) return;
+        const { ruta, nuevoEstado } = accionRuta;
+
+        setActualizandoEstado(true);
+        setErrorModalEstado('');
         try {
-            await axiosClient.patch(`/logistica/rutas/${idHojaRuta}/estado`, null, { params: { estadoTraslado } });
-            ok(`Ruta #${idHojaRuta} actualizada: ${estadoTraslado}.`);
+            await axiosClient.patch(`/logistica/rutas/${ruta.idHojaRuta}/estado`, null, {
+                params: { estadoTraslado: nuevoEstado },
+            });
+            setAccionRuta(null);
+            ok(`Ruta #${ruta.idHojaRuta} actualizada: ${nuevoEstado}.`);
             cargarTodo();
         } catch (err) {
-            mostrarError(extractError(err));
+            setErrorModalEstado(extractError(err));
+        } finally {
+            setActualizandoEstado(false);
         }
     };
 
@@ -162,14 +181,14 @@ export default function RutasAristocar() {
                                                     type="button"
                                                     className="btn btn-outline btn-sm"
                                                     disabled={r.estadoTraslado === 'En Camino'}
-                                                    onClick={() => actualizarRuta(r.idHojaRuta, 'En Camino')}
+                                                    onClick={() => abrirModalEstadoRuta(r, 'En Camino')}
                                                 >
                                                     En camino
                                                 </button>
                                                 <button
                                                     type="button"
                                                     className="btn btn-accent btn-sm"
-                                                    onClick={() => actualizarRuta(r.idHojaRuta, 'Completado')}
+                                                    onClick={() => abrirModalEstadoRuta(r, 'Completado')}
                                                 >
                                                     Entregado
                                                 </button>
@@ -258,6 +277,28 @@ export default function RutasAristocar() {
                         </div>
                     </form>
                 </Modal>
+            )}
+
+            {/* Modal: Confirmar cambio de estado de traslado */}
+            {accionRuta && (
+                <ModalConfirmar
+                    titulo={
+                        accionRuta.nuevoEstado === 'Completado'
+                            ? `Confirmar entrega · Ruta #${accionRuta.ruta.idHojaRuta}`
+                            : `Iniciar traslado · Ruta #${accionRuta.ruta.idHojaRuta}`
+                    }
+                    mensaje={`¿Confirmas actualizar el traslado hacia "${accionRuta.ruta.direccionDestino}" al estado "${accionRuta.nuevoEstado}"?`}
+                    textoConfirmar={
+                        actualizandoEstado
+                            ? 'Actualizando...'
+                            : accionRuta.nuevoEstado === 'Completado'
+                                ? 'Sí, marcar entregado'
+                                : 'Sí, marcar en camino'
+                    }
+                    error={errorModalEstado}
+                    onConfirmar={confirmarEstadoRuta}
+                    onCerrar={() => !actualizandoEstado && setAccionRuta(null)}
+                />
             )}
         </div>
     );

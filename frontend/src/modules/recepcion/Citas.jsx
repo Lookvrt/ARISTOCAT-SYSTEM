@@ -22,6 +22,13 @@ const hoyLocal = () => {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
+const formatearFechaHora = (fechaHora) => {
+    if (!fechaHora) return '—';
+    const [fecha, hora] = fechaHora.split('T');
+    const [anio, mes, dia] = fecha.split('-');
+    return `${dia}/${mes}/${anio} · ${hora?.slice(0, 5) || ''}`;
+};
+
 export default function Citas({ mascotaInicial = '', onLimpiarMascotaInicial, onIrAClientes, onIrAComprobante }) {
     const [clientes, setClientes] = useState([]);
     const [mascotas, setMascotas] = useState([]);
@@ -35,6 +42,7 @@ export default function Citas({ mascotaInicial = '', onLimpiarMascotaInicial, on
     // Estados de modales
     const [modalNueva, setModalNueva] = useState(false);
     const [modalReprog, setModalReprog] = useState(null); // { cita, fechaHora }
+    const [modalConfirmar, setModalConfirmar] = useState(null); // cita
     const [modalCancelar, setModalCancelar] = useState(null); // cita
     const [errorModal, setErrorModal] = useState('');
     const [guardandoModal, setGuardandoModal] = useState(false);
@@ -108,13 +116,27 @@ export default function Citas({ mascotaInicial = '', onLimpiarMascotaInicial, on
         }
     };
 
-    const confirmarCita = async (idCita) => {
+    const abrirModalConfirmar = (cita) => {
+        setErrorModal('');
+        setModalConfirmar(cita);
+    };
+
+    const ejecutarConfirmacion = async () => {
+        if (!modalConfirmar) return;
+        setGuardandoModal(true);
+        setErrorModal('');
         try {
-            await axiosClient.patch(`/recepcion/citas/${idCita}/estado`, null, { params: { estado: 'Confirmada' } });
-            ok(`Turno #${idCita} confirmado.`);
+            await axiosClient.patch(`/recepcion/citas/${modalConfirmar.idCita}/estado`, null, {
+                params: { estado: 'Confirmada' },
+            });
+            const id = modalConfirmar.idCita;
+            setModalConfirmar(null);
+            ok(`Turno #${id} confirmado.`);
             cargarDatos();
         } catch (err) {
-            mostrarError(extractError(err));
+            setErrorModal(extractError(err));
+        } finally {
+            setGuardandoModal(false);
         }
     };
 
@@ -336,7 +358,7 @@ export default function Citas({ mascotaInicial = '', onLimpiarMascotaInicial, on
                                                         <button
                                                             type="button"
                                                             className="btn btn-accent btn-sm"
-                                                            onClick={() => confirmarCita(c.idCita)}
+                                                            onClick={() => abrirModalConfirmar(c)}
                                                         >
                                                             Confirmar
                                                         </button>
@@ -462,6 +484,30 @@ export default function Citas({ mascotaInicial = '', onLimpiarMascotaInicial, on
                 </Modal>
             )}
 
+            {/* Modal: Confirmar asistencia */}
+            {modalConfirmar && (
+                <ModalConfirmar
+                    titulo={`Confirmar turno #${modalConfirmar.idCita}`}
+                    mensaje={
+                        <>
+                            ¿Confirmar la asistencia de{' '}
+                            <strong>
+                                {mascotaDeCita(modalConfirmar)?.nombre || `Mascota #${modalConfirmar.idMascota}`}
+                            </strong>{' '}
+                            ({modalConfirmar.tipoServicio}) para el{' '}
+                            <strong style={{ whiteSpace: 'nowrap' }}>
+                                {formatearFechaHora(modalConfirmar.fechaHora)}
+                            </strong>
+                            ?
+                        </>
+                    }
+                    textoConfirmar={guardandoModal ? 'Confirmando...' : 'Sí, confirmar cita'}
+                    error={errorModal}
+                    onConfirmar={ejecutarConfirmacion}
+                    onCerrar={() => !guardandoModal && setModalConfirmar(null)}
+                />
+            )}
+
             {/* Modal: Reprogramar cita */}
             {modalReprog && (
                 <Modal
@@ -475,7 +521,8 @@ export default function Citas({ mascotaInicial = '', onLimpiarMascotaInicial, on
                             <strong>
                                 {mascotaDeCita(modalReprog.cita)?.nombre || `Mascota #${modalReprog.cita.idMascota}`}
                             </strong>{' '}
-                            · Horario actual: <span className="mono">{modalReprog.cita.fechaHora?.replace('T', ' ').slice(0, 16)}</span>
+                            · Horario actual:{' '}
+                            <span className="mono">{modalReprog.cita.fechaHora?.replace('T', ' ').slice(0, 16)}</span>
                         </p>
 
                         <div className="form-group">
@@ -529,11 +576,19 @@ export default function Citas({ mascotaInicial = '', onLimpiarMascotaInicial, on
             {modalCancelar && (
                 <ModalConfirmar
                     titulo={`Cancelar turno #${modalCancelar.idCita}`}
-                    mensaje={`¿Seguro que deseas cancelar la cita de ${
-                        mascotaDeCita(modalCancelar)?.nombre || `Mascota #${modalCancelar.idMascota}`
-                    } (${modalCancelar.tipoServicio}) programada para el ${modalCancelar.fechaHora
-                        ?.replace('T', ' ')
-                        .slice(0, 16)}?`}
+                    mensaje={
+                        <>
+                            ¿Seguro que deseas cancelar la cita de{' '}
+                            <strong>
+                                {mascotaDeCita(modalCancelar)?.nombre || `Mascota #${modalCancelar.idMascota}`}
+                            </strong>{' '}
+                            ({modalCancelar.tipoServicio}) programada para el{' '}
+                            <strong style={{ whiteSpace: 'nowrap' }}>
+                                {formatearFechaHora(modalCancelar.fechaHora)}
+                            </strong>
+                            ?
+                        </>
+                    }
                     textoConfirmar={guardandoModal ? 'Cancelando...' : 'Sí, cancelar cita'}
                     peligro
                     error={errorModal}
