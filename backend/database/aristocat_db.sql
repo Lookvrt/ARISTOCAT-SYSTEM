@@ -111,6 +111,16 @@ CREATE TABLE IF NOT EXISTS hoja_ruta (
     CONSTRAINT fk_hoja_ruta_cita FOREIGN KEY (id_cita) REFERENCES cita(id_cita)
 );
 
+CREATE TABLE IF NOT EXISTS lote_producto (
+    id_lote INT AUTO_INCREMENT PRIMARY KEY,
+    id_producto INT NOT NULL,
+    codigo_lote VARCHAR(30) NOT NULL,
+    fecha_vencimiento DATE NOT NULL,
+    cantidad INT NOT NULL,
+    CONSTRAINT uq_lote_producto UNIQUE (id_producto, codigo_lote),
+    CONSTRAINT fk_lote_producto FOREIGN KEY (id_producto) REFERENCES producto(id_producto)
+);
+
 -- Datos iniciales (7 roles operativos)
 -- Contraseña de prueba para todos los usuarios: 123456 (hash BCrypt)
 INSERT IGNORE INTO usuario (username, password_hash, nombre_completo, rol, activo) VALUES
@@ -124,7 +134,7 @@ INSERT IGNORE INTO usuario (username, password_hash, nombre_completo, rol, activ
 
 -- =====================================================================
 -- DATOS DE PRUEBA (Sede Los Olivos)
--- Se puede ejecutar más de una vez: no duplica clientes, mascotas, productos ni citas.
+-- Se puede ejecutar más de una vez: no duplica clientes, mascotas, productos, lotes ni citas.
 -- Las fechas de las citas son relativas al día en que se ejecuta el script.
 -- =====================================================================
 
@@ -147,6 +157,26 @@ INSERT IGNORE INTO producto (codigo, nombre, categoria, stock_actual, stock_mini
 ('PET-003', 'Alimento Premium Perro Adulto 3kg', 'PetShop', 9, 6, 72.00),
 ('PET-004', 'Arena Sanitaria para Gatos 10kg', 'PetShop', 25, 8, 38.00),
 ('PET-005', 'Acondicionador Pelo Largo 500ml', 'Estética / Higiene', 11, 4, 36.00);
+
+-- ---------- Lotes y vencimientos (fechas relativas a hoy) ----------
+INSERT IGNORE INTO lote_producto (id_producto, codigo_lote, fecha_vencimiento, cantidad)
+SELECT p.id_producto, v.lote, DATE_ADD(CURDATE(), INTERVAL v.dias DAY), v.cantidad
+FROM (
+    SELECT 'MED-001' AS codigo, 'LT-A101' AS lote, 240 AS dias, 24 AS cantidad
+    UNION ALL SELECT 'MED-002', 'LT-B210', 20, 8
+    UNION ALL SELECT 'MED-003', 'LT-C330', 12, 15
+    UNION ALL SELECT 'MED-003', 'LT-C331', 400, 25
+    UNION ALL SELECT 'MED-004', 'LT-D415', 180, 14
+    UNION ALL SELECT 'MED-005', 'LT-E502', 25, 6
+    UNION ALL SELECT 'MED-006', 'LT-F618', 200, 30
+    UNION ALL SELECT 'MED-007', 'LT-G720', 90, 3
+    UNION ALL SELECT 'VAC-001', 'LT-V101', 45, 4
+    UNION ALL SELECT 'VAC-002', 'LT-V202', 150, 20
+    UNION ALL SELECT 'VAC-003', 'LT-V303', -5, 10
+    UNION ALL SELECT 'PET-001', 'LT-P001', 500, 15
+    UNION ALL SELECT 'PET-003', 'LT-P003', 60, 9
+) v
+JOIN producto p ON p.codigo = v.codigo;
 
 -- ---------- Clientes ----------
 INSERT IGNORE INTO cliente (dni, nombres, apellidos, direccion, telefono, email) VALUES

@@ -8,6 +8,7 @@ const FILTROS = [
   ['OPTIMO', 'Óptimo'],
 ];
 
+const INGRESO_VACIO = { id: null, cantidad: '10', codigoLote: '', fechaVencimiento: '' };
 const CAJA_VACIA = { tipoComprobante: 'BOLETA', dniCliente: '', nombreCliente: '' };
 const ITEM_VACIO = { idProducto: '', descripcion: 'Consulta Médica General', cantidad: 1, precioUnitario: 50 };
 
@@ -34,7 +35,7 @@ export default function InventarioComprobantes({ rol }) {
   const [msg, setMsg] = useState({ type: '', text: '' });
   const [filtro, setFiltro] = useState('TODOS');
   const [busqueda, setBusqueda] = useState('');
-  const [ingreso, setIngreso] = useState({ id: null, cantidad: '10' });
+  const [ingreso, setIngreso] = useState(INGRESO_VACIO);
 
   const [cajaForm, setCajaForm] = useState(CAJA_VACIA);
   const [itemsCaja, setItemsCaja] = useState([]);
@@ -68,10 +69,20 @@ export default function InventarioComprobantes({ rol }) {
       setMsg({ type: 'error', text: 'Ingresa una cantidad mayor a cero para registrar la entrada.' });
       return;
     }
+    const lote = ingreso.codigoLote.trim();
+    if (Boolean(lote) !== Boolean(ingreso.fechaVencimiento)) {
+      setMsg({ type: 'error', text: 'Indica el código de lote y la fecha de vencimiento, o deja ambos vacíos.' });
+      return;
+    }
     try {
-      await axiosClient.patch(`/inventario/productos/${idProducto}/ingreso`, null, { params: { cantidad: cant } });
+      await axiosClient.patch(`/inventario/productos/${idProducto}/ingreso`, null, {
+        params: {
+          cantidad: cant,
+          ...(lote ? { codigoLote: lote, fechaVencimiento: ingreso.fechaVencimiento } : {}),
+        },
+      });
       setMsg({ type: 'success', text: `Entrada de ${cant} unidades registrada en el Kardex.` });
-      setIngreso({ id: null, cantidad: '10' });
+      setIngreso(INGRESO_VACIO);
       cargarInventario();
     } catch (err) {
       setMsg({ type: 'error', text: extractError(err) });
@@ -129,8 +140,8 @@ export default function InventarioComprobantes({ rol }) {
   /* ---------- Datos derivados ---------- */
   const semaforoDe = (row) => row.semaforo || 'OPTIMO';
   const alertasStock = inventario.filter((r) => semaforoDe(r) !== 'OPTIMO').length;
-  const porVencer = productos.filter((p) => {
-    const d = diasParaCaducar(p.fechaCaducidad);
+  const porVencer = inventario.filter((r) => {
+    const d = diasParaCaducar(r.proximoVencimiento);
     return d !== null && d <= 30;
   }).length;
   const totalEstimado = itemsCaja.reduce((acc, it) => acc + it.cantidad * it.precioUnitario, 0);
@@ -184,7 +195,7 @@ export default function InventarioComprobantes({ rol }) {
                 <div>
                   <div className="kpi-label">Lotes por vencer (30 días)</div>
                   <div className={`kpi-value ${porVencer > 0 ? 'is-warn' : 'is-ok'}`}>{porVencer}</div>
-                  <div className="kpi-note">Control de caducidad</div>
+                  <div className="kpi-note">Lote con vencimiento más próximo</div>
                 </div>
                 <div className={`kpi-badge ${porVencer > 0 ? 'kpi-badge-warn' : 'kpi-badge-mint'}`}>
                   <span className="material-symbols-outlined" aria-hidden="true">event_busy</span>
@@ -260,7 +271,7 @@ export default function InventarioComprobantes({ rol }) {
                         filas.map((row) => {
                           const p = row.producto || row;
                           const sem = semaforoDe(row);
-                          const dias = diasParaCaducar(p.fechaCaducidad);
+                          const dias = diasParaCaducar(row.proximoVencimiento);
                           const minimo = Number(p.stockMinimo) || 0;
                           const pct = Math.min(100, Math.round((Number(p.stockActual) / Math.max(minimo * 2, 1)) * 100));
                           const editando = ingreso.id === p.idProducto;
@@ -269,7 +280,7 @@ export default function InventarioComprobantes({ rol }) {
                                 <td className="cell-code">{p.codigo}</td>
                                 <td>
                                   <span className="cell-main">{p.nombre}</span>
-                                  <span className="cell-sub">{p.categoria}{p.lote ? ` · Lote ${p.lote}` : ''}</span>
+                                  <span className="cell-sub">{p.categoria}</span>
                                 </td>
                                 <td>
                                   <span className="cell-num">{p.stockActual} / {p.stockMinimo}</span>
@@ -286,8 +297,9 @@ export default function InventarioComprobantes({ rol }) {
                                   ) : dias <= 30 ? (
                                       <span className="badge badge-warn">Vence en {dias} d</span>
                                   ) : (
-                                      <span className="cell-num">{String(p.fechaCaducidad).slice(0, 10)}</span>
+                                      <span className="cell-num">{String(row.proximoVencimiento).slice(0, 10)}</span>
                                   )}
+                                  {row.lote && <span className="cell-sub">Lote {row.lote}</span>}
                                 </td>
                                 <td><span className={`badge ${claseSemaforo(sem)}`}>{etiquetaSemaforo(sem)}</span></td>
                                 <td className="cell-actions">
@@ -302,15 +314,29 @@ export default function InventarioComprobantes({ rol }) {
                                   onKeyDown={(e) => e.key === 'Enter' && confirmarIngreso(p.idProducto)}
                                   autoFocus
                               />
+                              <input
+                                  style={{ width: '100px' }}
+                                  placeholder="Lote"
+                                  aria-label="Código de lote (opcional)"
+                                  value={ingreso.codigoLote}
+                                  onChange={(e) => setIngreso({ ...ingreso, codigoLote: e.target.value })}
+                              />
+                              <input
+                                  type="date"
+                                  style={{ width: 'auto' }}
+                                  aria-label="Fecha de vencimiento (opcional)"
+                                  value={ingreso.fechaVencimiento}
+                                  onChange={(e) => setIngreso({ ...ingreso, fechaVencimiento: e.target.value })}
+                              />
                               <button type="button" className="btn btn-accent btn-sm" onClick={() => confirmarIngreso(p.idProducto)}>
                                 OK
                               </button>
-                              <button type="button" className="btn btn-outline btn-sm" onClick={() => setIngreso({ id: null, cantidad: '10' })}>
+                              <button type="button" className="btn btn-outline btn-sm" onClick={() => setIngreso(INGRESO_VACIO)}>
                                 Cancelar
                               </button>
                             </span>
                                   ) : (
-                                      <button type="button" className="btn btn-outline btn-sm" onClick={() => setIngreso({ id: p.idProducto, cantidad: '10' })}>
+                                      <button type="button" className="btn btn-outline btn-sm" onClick={() => setIngreso({ ...INGRESO_VACIO, id: p.idProducto })}>
                                         + Ingreso
                                       </button>
                                   )}

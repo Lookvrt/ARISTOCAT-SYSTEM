@@ -3,7 +3,9 @@ package com.aristocat.api.service;
 import com.aristocat.api.dto.ComprobanteRequest;
 import com.aristocat.api.dto.ComprobanteResponse;
 import com.aristocat.api.dto.ItemComprobanteRequest;
+import com.aristocat.api.entity.LoteProducto;
 import com.aristocat.api.entity.Producto;
+import com.aristocat.api.repository.LoteProductoDAO;
 import com.aristocat.api.repository.ProductoDAO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -11,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -21,9 +24,18 @@ import java.util.Map;
 public class InventarioCajaService {
 
     private final ProductoDAO productoDAO;
+    private final LoteProductoDAO loteDAO;
+    private final LoteService loteService;
 
     // CUS-07: Controlar Stock e Inventario (con Semáforo Preventivo)
     public List<Map<String, Object>> listarInventarioConSemaforo() {
+        // Lote con vencimiento más próximo de cada producto (solo lotes con unidades)
+        Map<Integer, LoteProducto> proximoLote = new java.util.HashMap<>();
+        for (LoteProducto l : loteDAO.findByCantidadGreaterThan(0)) {
+            proximoLote.merge(l.getProducto().getIdProducto(), l,
+                    (a, b) -> a.getFechaVencimiento().isAfter(b.getFechaVencimiento()) ? b : a);
+        }
+
         return productoDAO.findAll().stream().map(p -> {
             String estadoStock;
             if (p.getStockActual() <= p.getStockMinimo()) {
@@ -36,6 +48,9 @@ public class InventarioCajaService {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("producto", p);
             item.put("semaforo", estadoStock);
+            LoteProducto lote = proximoLote.get(p.getIdProducto());
+            item.put("lote", lote != null ? lote.getCodigoLote() : null);
+            item.put("proximoVencimiento", lote != null ? lote.getFechaVencimiento().toString() : null);
             return item;
         }).toList();
     }
@@ -47,12 +62,14 @@ public class InventarioCajaService {
         return productoDAO.save(producto);
     }
 
-    public Producto registrarIngresoStock(Integer idProducto, Integer cantidad) {
+    @Transactional
+    public Producto registrarIngresoStock(Integer idProducto, Integer cantidad, String codigoLote, LocalDate fechaVencimiento) {
         if (cantidad == null || cantidad <= 0) {
             throw new IllegalArgumentException("La cantidad de ingreso debe ser mayor a cero.");
         }
         Producto prod = productoDAO.findById(idProducto)
                 .orElseThrow(() -> new IllegalArgumentException("Producto no encontrado."));
+        loteService.registrarLote(prod, codigoLote, fechaVencimiento, cantidad);
         prod.setStockActual(prod.getStockActual() + cantidad);
         return productoDAO.save(prod);
     }
@@ -78,6 +95,7 @@ public class InventarioCajaService {
                 }
                 prod.setStockActual(prod.getStockActual() - cant);
                 productoDAO.save(prod);
+                loteService.descontarPorVencimiento(prod.getIdProducto(), cant);
 
                 if (item.getDescripcion() == null || item.getDescripcion().isBlank()) {
                     item.setDescripcion(prod.getNombre());

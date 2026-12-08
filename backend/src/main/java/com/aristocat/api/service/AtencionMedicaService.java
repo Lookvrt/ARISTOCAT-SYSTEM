@@ -26,6 +26,7 @@ public class AtencionMedicaService {
     private final RecetaDAO recetaDAO;
     private final DetalleRecetaDAO detalleRecetaDAO;
     private final ProductoDAO productoDAO;
+    private final LoteService loteService;
 
     // CUS-04: Registrar Triaje
     @Transactional
@@ -115,6 +116,7 @@ public class AtencionMedicaService {
 
                 prod.setStockActual(prod.getStockActual() - cantDescontar);
                 productoDAO.save(prod);
+                loteService.descontarPorVencimiento(prod.getIdProducto(), cantDescontar);
 
                 DetalleReceta detalle = DetalleReceta.builder()
                         .recetaMedica(recetaGuardada)

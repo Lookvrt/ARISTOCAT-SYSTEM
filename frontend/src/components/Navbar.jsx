@@ -69,16 +69,21 @@ export default function Navbar({ user, tabs = [], activeTab, onSelectTab, onLogo
                 {tabs.map((tab) => {
                   const isActive = activeTab === tab.id;
                   return (
-                      <button
+                      <a
                           key={tab.id}
-                          type="button"
+                          href={tab.path}
                           className={`nav-tab ${isActive ? 'active' : ''}`}
                           aria-current={isActive ? 'page' : undefined}
-                          onClick={() => onSelectTab(tab.id)}
+                          onClick={(e) => {
+                            // Permite abrir en otra pestaña con Ctrl/Cmd + clic
+                            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                            e.preventDefault();
+                            onSelectTab(tab.id);
+                          }}
                       >
                         <span className="material-symbols-outlined" aria-hidden="true">{tab.icon}</span>
                         {tab.label}
-                      </button>
+                      </a>
                   );
                 })}
               </nav>

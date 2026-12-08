@@ -166,7 +166,7 @@ export default function AtencionMedica({ rol }) {
         diagnostico: atencionForm.diagnostico,
         tratamiento: atencionForm.tratamiento,
         indicacionesReceta: atencionForm.indicacionesReceta,
-        detalles: payloadDetalles,
+        medicamentos: payloadDetalles,
       });
       setMsg({ type: 'success', text: 'Atención médica y receta electrónica registradas correctamente.' });
       const mascotaActual = atencionForm.idMascota;

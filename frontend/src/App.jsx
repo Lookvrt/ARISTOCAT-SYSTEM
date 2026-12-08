@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Navbar from './components/Navbar';
 import AuthLogin from './modules/AuthLogin';
 import RecepcionCitas from './modules/RecepcionCitas';
@@ -17,12 +17,13 @@ const ADM = 'ADMINISTRADOR';
 
 // Módulos y roles autorizados (debe coincidir con SecurityConfig en el backend)
 const MODULOS = [
-  { id: 'recepcion', label: 'Recepción y Citas', icon: 'calendar_month', roles: [REC, ADM] },
-  { id: 'clinica', label: 'Atención Médica y Triaje', icon: 'stethoscope', roles: [MED, ASI, ADM] },
-  { id: 'logistica', label: 'Estética y Aristocar Deluxe', icon: 'pets', roles: [EST, CON, ADM] },
-  { id: 'inventario', label: 'Farmacia y Facturación', icon: 'medication', roles: [REC, FAR, ADM] },
+  { id: 'recepcion', path: '/recepcion', label: 'Recepción y Citas', icon: 'calendar_month', roles: [REC, ADM] },
+  { id: 'clinica', path: '/atencion-medica', label: 'Atención Médica y Triaje', icon: 'stethoscope', roles: [MED, ASI, ADM] },
+  { id: 'logistica', path: '/estetica-transporte', label: 'Estética y Aristocar Deluxe', icon: 'pets', roles: [EST, CON, ADM] },
+  { id: 'inventario', path: '/inventario', label: 'Farmacia y Facturación', icon: 'medication', roles: [REC, FAR, ADM] },
 ];
 
+const RUTA_LOGIN = '/login';
 const TITULO_BASE = 'Aristocat · Sede Los Olivos';
 
 // Lee el vencimiento (exp) del JWT sin librerías
@@ -49,15 +50,44 @@ const modulosDe = (rol) => MODULOS.filter((m) => m.roles.includes(rol));
 
 export default function App() {
   const [user, setUser] = useState(leerSesion);
-  const [activeTab, setActiveTab] = useState(() => modulosDe(leerSesion()?.rol)[0]?.id);
+  const [ruta, setRuta] = useState(window.location.pathname);
   const [aviso, setAviso] = useState('');
+  // Si entran a /inventario sin sesión, se recuerda para abrirla después del login
+  const destino = useRef(['/', RUTA_LOGIN].includes(window.location.pathname) ? null : window.location.pathname);
 
   const tabs = modulosDe(user?.rol);
-  const tabActiva = tabs.some((t) => t.id === activeTab) ? activeTab : tabs[0]?.id;
+  const moduloActivo = tabs.find((t) => t.path === ruta);
+
+  const navegar = (path, reemplazar = false) => {
+    if (path !== window.location.pathname) {
+      window.history[reemplazar ? 'replaceState' : 'pushState'](null, '', path);
+    }
+    setRuta(path);
+  };
+
+  // Botones atrás/adelante del navegador
+  useEffect(() => {
+    const alCambiar = () => setRuta(window.location.pathname);
+    window.addEventListener('popstate', alCambiar);
+    return () => window.removeEventListener('popstate', alCambiar);
+  }, []);
+
+  // Sin sesión → /login. Con sesión y ruta inexistente o no permitida → primer módulo del rol.
+  useEffect(() => {
+    if (!user) {
+      if (ruta !== RUTA_LOGIN) {
+        if (ruta !== '/') destino.current = ruta;
+        navegar(RUTA_LOGIN, true);
+      }
+      return;
+    }
+    if (!moduloActivo && tabs[0]) navegar(tabs[0].path, true);
+  }, [user, ruta]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const cerrarSesion = (mensaje = '') => {
     localStorage.removeItem('aristocat_user');
     localStorage.removeItem('aristocat_token');
+    destino.current = null;
     setUser(null);
     setAviso(mensaje);
   };
@@ -71,17 +101,25 @@ export default function App() {
 
   // Título de la pestaña del navegador según el módulo activo
   useEffect(() => {
-    const modulo = tabs.find((t) => t.id === tabActiva);
-    document.title = user && modulo ? `${modulo.label} | ${TITULO_BASE}` : `Iniciar sesión | ${TITULO_BASE}`;
-  }, [user, tabActiva]); // eslint-disable-line react-hooks/exhaustive-deps
+    document.title = user && moduloActivo ? `${moduloActivo.label} | ${TITULO_BASE}` : `Iniciar sesión | ${TITULO_BASE}`;
+  }, [user, moduloActivo]);
 
   const handleLogin = (userData) => {
+    const permitidos = modulosDe(userData.rol);
+    const pedido = permitidos.find((m) => m.path === destino.current);
+    destino.current = null;
     setAviso('');
     setUser(userData);
-    setActiveTab(modulosDe(userData.rol)[0]?.id);
+    if (pedido || permitidos[0]) navegar((pedido || permitidos[0]).path, true);
+  };
+
+  const irAModulo = (id) => {
+    const modulo = tabs.find((t) => t.id === id);
+    if (modulo) navegar(modulo.path);
   };
 
   const puedeCobrar = tabs.some((t) => t.id === 'inventario');
+  const tabActiva = moduloActivo?.id;
 
   return (
       <div className="app-shell">
@@ -89,7 +127,7 @@ export default function App() {
             user={user}
             tabs={tabs}
             activeTab={tabActiva}
-            onSelectTab={setActiveTab}
+            onSelectTab={irAModulo}
             onLogout={() => cerrarSesion()}
         />
 
@@ -104,7 +142,7 @@ export default function App() {
                   </div>
               )}
               {tabActiva === 'recepcion' && (
-                  <RecepcionCitas onIrAComprobante={puedeCobrar ? () => setActiveTab('inventario') : undefined} />
+                  <RecepcionCitas onIrAComprobante={puedeCobrar ? () => irAModulo('inventario') : undefined} />
               )}
               {tabActiva === 'clinica' && <AtencionMedica rol={user.rol} />}
               {tabActiva === 'logistica' && <EsteticaTransporte rol={user.rol} />}

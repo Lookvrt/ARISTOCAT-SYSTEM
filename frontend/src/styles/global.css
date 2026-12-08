@@ -270,6 +270,7 @@ p {
 }
 
 .nav-tab {
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -870,7 +871,7 @@ tr.is-empty td { text-align: center; color: var(--text-muted); padding: 1.6rem; 
 .meter.is-warn > span { background: var(--warning); }
 .meter.is-danger > span { background: var(--danger); }
 
-.inline-edit { display: flex; align-items: center; gap: 0.35rem; }
+.inline-edit { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; }
 .inline-edit input { width: 76px; padding: 0.3rem 0.5rem; font-size: 0.85rem; }
 
 /* ---------- 14. Login ---------- */

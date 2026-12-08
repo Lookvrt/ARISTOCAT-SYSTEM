@@ -5,9 +5,11 @@ import com.aristocat.api.dto.ComprobanteResponse;
 import com.aristocat.api.entity.Producto;
 import com.aristocat.api.service.InventarioCajaService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -29,8 +31,12 @@ public class InventarioCajaController {
     }
 
     @PatchMapping("/productos/{idProducto}/ingreso")
-    public ResponseEntity<Producto> ingresarStock(@PathVariable Integer idProducto, @RequestParam Integer cantidad) {
-        return ResponseEntity.ok(inventarioCajaService.registrarIngresoStock(idProducto, cantidad));
+    public ResponseEntity<Producto> ingresarStock(@PathVariable Integer idProducto,
+                                                  @RequestParam Integer cantidad,
+                                                  @RequestParam(required = false) String codigoLote,
+                                                  @RequestParam(required = false)
+                                                  @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fechaVencimiento) {
+        return ResponseEntity.ok(inventarioCajaService.registrarIngresoStock(idProducto, cantidad, codigoLote, fechaVencimiento));
     }
 
     @PostMapping("/comprobantes")
