@@ -5,7 +5,11 @@ import { ModalConfirmar } from '../../components/Modal';
 import PageHeader from '../../components/PageHeader';
 
 const claseOrden = (estado) =>
-    estado === 'Atendida' ? 'badge-ok' : estado === 'En Proceso' ? 'badge-info' : 'badge-warn';
+    estado === 'Atendida'
+        ? 'badge-ok'
+        : estado === 'Confirmada' || estado === 'En Proceso'
+            ? 'badge-info'
+            : 'badge-warn';
 
 export default function Estetica() {
     const [ordenesEstetica, setOrdenesEstetica] = useState([]);
@@ -72,7 +76,9 @@ export default function Estetica() {
                     <div>
                         <div className="kpi-label">Órdenes totales</div>
                         <div className="kpi-value">{ordenesEstetica.length}</div>
-                        <div className="kpi-note">{contarOrdenes('Programada')} en espera</div>
+                        <div className="kpi-note">
+                            {contarOrdenes('Confirmada')} en sede · {contarOrdenes('Programada')} por llegar
+                        </div>
                     </div>
                     <div className="kpi-badge kpi-badge-purple">
                         <span className="material-symbols-outlined" aria-hidden="true">content_cut</span>
@@ -145,7 +151,9 @@ export default function Estetica() {
                                         <span className={`badge ${claseOrden(o.estado)}`}>{o.estado}</span>
                                     </td>
                                     <td>
-                                        {o.estado === 'Atendida' ? (
+                                        {o.estado === 'Programada' ? (
+                                            <span className="card-hint">En espera del cliente</span>
+                                        ) : o.estado === 'Atendida' ? (
                                             <span className="card-hint">Listo para entrega</span>
                                         ) : (
                                             <div className="btn-group">
