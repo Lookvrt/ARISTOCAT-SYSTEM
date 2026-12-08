@@ -111,19 +111,167 @@ CREATE TABLE IF NOT EXISTS hoja_ruta (
     CONSTRAINT fk_hoja_ruta_cita FOREIGN KEY (id_cita) REFERENCES cita(id_cita)
 );
 
--- Datos iniciales (7 roles operativos + catálogo base Sede Los Olivos)
--- Contraseña de prueba para todos los usuarios: 123456 (hash SHA-256)
+-- Datos iniciales (7 roles operativos)
+-- Contraseña de prueba para todos los usuarios: 123456 (hash BCrypt)
 INSERT IGNORE INTO usuario (username, password_hash, nombre_completo, rol, activo) VALUES
-('recepcion', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 'Camila Torres (Recepción)', 'RECEPCIONISTA', TRUE),
-('veterinario', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 'Dr. Sebastián Vega', 'MEDICO_VETERINARIO', TRUE),
-('asistente', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 'Luis Mendoza (Triaje)', 'ASISTENTE_VETERINARIO', TRUE),
-('estetista', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 'Valeria Ríos (Grooming)', 'ESTETISTA', TRUE),
-('farmacia', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 'Jorge Paredes (Farmacia)', 'ENCARGADO_FARMACIA', TRUE),
-('conductor', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 'Carlos Quispe (Aristocar)', 'CONDUCTOR', TRUE),
-('admin', '8d969eef6ecad3c29a3a629280e686cf0c3f5d5a86aff3ca12020c923adc6c92', 'Admin Sede Los Olivos', 'ADMINISTRADOR', TRUE);
+('recepcion', '$2b$10$RVbH.6WcvZcO7K68m9sBh.XifZ/H4IrPHzi0GMUPGepqec2cn2TfG', 'Camila Torres (Recepción)', 'RECEPCIONISTA', TRUE),
+('veterinario', '$2b$10$RVbH.6WcvZcO7K68m9sBh.XifZ/H4IrPHzi0GMUPGepqec2cn2TfG', 'Dr. Sebastián Vega', 'MEDICO_VETERINARIO', TRUE),
+('asistente', '$2b$10$RVbH.6WcvZcO7K68m9sBh.XifZ/H4IrPHzi0GMUPGepqec2cn2TfG', 'Luis Mendoza (Triaje)', 'ASISTENTE_VETERINARIO', TRUE),
+('estetista', '$2b$10$RVbH.6WcvZcO7K68m9sBh.XifZ/H4IrPHzi0GMUPGepqec2cn2TfG', 'Valeria Ríos (Grooming)', 'ESTETISTA', TRUE),
+('farmacia', '$2b$10$RVbH.6WcvZcO7K68m9sBh.XifZ/H4IrPHzi0GMUPGepqec2cn2TfG', 'Jorge Paredes (Farmacia)', 'ENCARGADO_FARMACIA', TRUE),
+('conductor', '$2b$10$RVbH.6WcvZcO7K68m9sBh.XifZ/H4IrPHzi0GMUPGepqec2cn2TfG', 'Carlos Quispe (Aristocar)', 'CONDUCTOR', TRUE),
+('admin', '$2b$10$RVbH.6WcvZcO7K68m9sBh.XifZ/H4IrPHzi0GMUPGepqec2cn2TfG', 'Admin Sede Los Olivos', 'ADMINISTRADOR', TRUE);
 
+-- =====================================================================
+-- DATOS DE PRUEBA (Sede Los Olivos)
+-- Se puede ejecutar más de una vez: no duplica clientes, mascotas, productos ni citas.
+-- Las fechas de las citas son relativas al día en que se ejecuta el script.
+-- =====================================================================
+
+-- ---------- Productos (stock variado para probar el semáforo) ----------
+-- Semáforo: CRITICO si stock <= mínimo · BAJO si stock <= mínimo + 5 · OPTIMO en otro caso
 INSERT IGNORE INTO producto (codigo, nombre, categoria, stock_actual, stock_minimo, precio_unitario) VALUES
 ('MED-001', 'Amoxicilina + Ácido Clavulánico 250mg', 'Antibiótico', 24, 10, 35.00),
 ('MED-002', 'Meloxicam 2mg Antiinflamatorio', 'Analgésico', 8, 10, 28.50),
+('MED-003', 'Metronidazol 250mg', 'Antibiótico', 40, 10, 18.50),
+('MED-004', 'Prednisolona 5mg', 'Antiinflamatorio', 14, 10, 22.00),
+('MED-005', 'Ivermectina 1% Inyectable', 'Antiparasitario', 6, 6, 31.00),
+('MED-006', 'Omeprazol 20mg', 'Gastroprotector', 30, 8, 15.00),
+('MED-007', 'Cefalexina 500mg', 'Antibiótico', 3, 8, 26.00),
+('INS-001', 'Suero Fisiológico NaCl 0.9% 500ml', 'Insumo', 0, 6, 9.50),
 ('VAC-001', 'Vacuna Séxtuple Canina Vanguard', 'Vacuna', 4, 8, 65.00),
-('PET-001', 'Shampoo Hipoalergénico Avena 500ml', 'Estética / Higiene', 15, 5, 42.00);
+('VAC-002', 'Vacuna Antirrábica Canina', 'Vacuna', 20, 8, 45.00),
+('VAC-003', 'Vacuna Triple Felina', 'Vacuna', 10, 6, 58.00),
+('PET-001', 'Shampoo Hipoalergénico Avena 500ml', 'Estética / Higiene', 15, 5, 42.00),
+('PET-002', 'Collar Antipulgas Talla M', 'PetShop', 18, 5, 85.00),
+('PET-003', 'Alimento Premium Perro Adulto 3kg', 'PetShop', 9, 6, 72.00),
+('PET-004', 'Arena Sanitaria para Gatos 10kg', 'PetShop', 25, 8, 38.00),
+('PET-005', 'Acondicionador Pelo Largo 500ml', 'Estética / Higiene', 11, 4, 36.00);
+
+-- ---------- Clientes ----------
+INSERT IGNORE INTO cliente (dni, nombres, apellidos, direccion, telefono, email) VALUES
+('70123456', 'Rosa Elena', 'Quispe Huamán', 'Jr. Las Palmeras 420, Los Olivos', '987654321', 'rosa.quispe@correo.com'),
+('45678912', 'Miguel Ángel', 'Paredes Soto', 'Av. Carlos Izaguirre 1250, Los Olivos', '956321478', 'miguel.paredes@correo.com'),
+('72345198', 'Lucía Fernanda', 'Torres Vega', 'Calle Los Jazmines 315, Independencia', '945123687', 'lucia.torres@correo.com'),
+('41236587', 'Jorge Luis', 'Mendoza Rivas', 'Av. Universitaria 5480, Los Olivos', '912345678', 'jorge.mendoza@correo.com'),
+('76543210', 'Valeria Sofía', 'Ríos Castillo', 'Jr. Túpac Amaru 190, Comas', '934567821', 'valeria.rios@correo.com'),
+('43219876', 'Carlos Alberto', 'Salazar Díaz', 'Av. Alfredo Mendiola 3560, Los Olivos', '965874123', 'carlos.salazar@correo.com'),
+('70987654', 'Andrea Milagros', 'Flores Ramos', 'Av. Naranjal 745, San Martín de Porres', '978451236', 'andrea.flores@correo.com'),
+('46781234', 'Pedro Pablo', 'Chávez Linares', 'Calle Las Begonias 88, Puente Piedra', '921478563', NULL);
+
+-- ---------- Mascotas ----------
+INSERT IGNORE INTO mascota (id_cliente, codigo_ficha, nombre, especie, raza, sexo, fecha_nacimiento)
+SELECT c.id_cliente, v.ficha, v.nombre, v.especie, v.raza, v.sexo, v.fnac
+FROM (
+    SELECT '70123456' AS dni, 'PAC-001' AS ficha, 'Max' AS nombre, 'Canino' AS especie, 'Labrador Retriever' AS raza, 'M' AS sexo, '2021-03-14' AS fnac
+    UNION ALL SELECT '70123456', 'PAC-002', 'Luna', 'Felino', 'Siamés', 'H', '2022-07-02'
+    UNION ALL SELECT '45678912', 'PAC-003', 'Rocky', 'Canino', 'Bulldog Francés', 'M', '2020-11-23'
+    UNION ALL SELECT '72345198', 'PAC-004', 'Mishi', 'Felino', 'Mestizo', 'H', '2019-05-10'
+    UNION ALL SELECT '41236587', 'PAC-005', 'Toby', 'Canino', 'Schnauzer', 'M', '2018-09-30'
+    UNION ALL SELECT '76543210', 'PAC-006', 'Kira', 'Canino', 'Pastor Alemán', 'H', '2022-01-18'
+    UNION ALL SELECT '43219876', 'PAC-007', 'Simba', 'Felino', 'Persa', 'M', '2023-02-09'
+    UNION ALL SELECT '43219876', 'PAC-008', 'Nala', 'Canino', 'Golden Retriever', 'H', '2021-12-05'
+    UNION ALL SELECT '70987654', 'PAC-009', 'Bruno', 'Canino', 'Cocker Spaniel', 'M', '2017-08-21'
+    UNION ALL SELECT '70987654', 'PAC-010', 'Coco', 'Canino', 'Poodle', 'H', '2020-04-16'
+    UNION ALL SELECT '46781234', 'PAC-011', 'Michi', 'Felino', 'Angora', 'H', '2021-10-27'
+    UNION ALL SELECT '46781234', 'PAC-012', 'Thor', 'Canino', 'Husky Siberiano', 'M', '2022-06-13'
+) v
+JOIN cliente c ON c.dni = v.dni;
+
+-- ---------- Historias clínicas (una por mascota, como las crea el sistema al registrar) ----------
+INSERT IGNORE INTO historia_clinica (id_mascota, numero_expediente, fecha_apertura)
+SELECT m.id_mascota, CONCAT('EXP-', LPAD(m.id_mascota, 4, '0')), DATE_SUB(CURDATE(), INTERVAL 90 DAY)
+FROM mascota m
+WHERE m.codigo_ficha LIKE 'PAC-%'
+  AND NOT EXISTS (SELECT 1 FROM historia_clinica h WHERE h.id_mascota = m.id_mascota);
+
+-- ---------- Citas (solo se crean para mascotas que aún no tienen citas) ----------
+INSERT INTO cita (id_mascota, fecha_hora, tipo_servicio, estado)
+SELECT m.id_mascota, v.fecha_hora, v.tipo, v.estado
+FROM (
+    -- Hoy
+    SELECT 'PAC-001' AS ficha, TIMESTAMP(CURDATE(), '09:00:00') AS fecha_hora, 'Consulta Médica' AS tipo, 'Atendida' AS estado
+    UNION ALL SELECT 'PAC-002', TIMESTAMP(CURDATE(), '10:30:00'), 'Consulta Médica', 'Confirmada'
+    UNION ALL SELECT 'PAC-003', TIMESTAMP(CURDATE(), '11:00:00'), 'Consulta Médica', 'Programada'
+    UNION ALL SELECT 'PAC-004', TIMESTAMP(CURDATE(), '12:00:00'), 'Estética', 'Programada'
+    UNION ALL SELECT 'PAC-005', TIMESTAMP(CURDATE(), '15:00:00'), 'Estética', 'En Proceso'
+    UNION ALL SELECT 'PAC-006', TIMESTAMP(CURDATE(), '16:00:00'), 'Consulta Médica', 'Programada'
+    -- Días anteriores
+    UNION ALL SELECT 'PAC-007', TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 1 DAY), '10:00:00'), 'Consulta Médica', 'Atendida'
+    UNION ALL SELECT 'PAC-008', TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 1 DAY), '11:30:00'), 'Estética', 'Atendida'
+    UNION ALL SELECT 'PAC-010', TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 1 DAY), '16:00:00'), 'Consulta Médica', 'Cancelada'
+    UNION ALL SELECT 'PAC-009', TIMESTAMP(DATE_SUB(CURDATE(), INTERVAL 2 DAY), '09:30:00'), 'Vacunación', 'Atendida'
+    -- Próximos días
+    UNION ALL SELECT 'PAC-011', TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY), '09:00:00'), 'Consulta Médica', 'Programada'
+    UNION ALL SELECT 'PAC-012', TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 1 DAY), '10:00:00'), 'Estética', 'Confirmada'
+    UNION ALL SELECT 'PAC-001', TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 2 DAY), '11:00:00'), 'Vacunación', 'Programada'
+    UNION ALL SELECT 'PAC-002', TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 2 DAY), '15:30:00'), 'Estética', 'Programada'
+    UNION ALL SELECT 'PAC-003', TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 3 DAY), '09:00:00'), 'Consulta Médica', 'Programada'
+) v
+JOIN mascota m ON m.codigo_ficha = v.ficha
+WHERE NOT EXISTS (SELECT 1 FROM cita c WHERE c.id_mascota = m.id_mascota);
+
+-- ---------- Triaje (0..1 por cita) ----------
+INSERT IGNORE INTO triaje (id_cita, peso, temperatura, frecuencia_cardiaca, observaciones)
+SELECT c.id_cita, v.peso, v.temperatura, v.fc, v.obs
+FROM (
+    SELECT 'PAC-001' AS ficha, 'Atendida' AS estado, 28.40 AS peso, 39.2 AS temperatura, 110 AS fc, 'Decaído, mucosas rosadas, leve deshidratación.' AS obs
+    UNION ALL SELECT 'PAC-002', 'Confirmada', 3.80, 39.9, 190, 'Apática, con fiebre. Pendiente de consulta.'
+    UNION ALL SELECT 'PAC-007', 'Atendida', 4.60, 38.5, 170, 'Sacude la cabeza, secreción en oído derecho.'
+    UNION ALL SELECT 'PAC-009', 'Atendida', 11.20, 38.4, 96, 'Buen estado general.'
+) v
+JOIN mascota m ON m.codigo_ficha = v.ficha
+JOIN cita c ON c.id_mascota = m.id_mascota AND c.estado = v.estado;
+
+-- ---------- Atención médica ----------
+INSERT IGNORE INTO atencion_medica (id_historia, id_cita, fecha_atencion, anamnesis, diagnostico, tratamiento)
+SELECT h.id_historia, c.id_cita, DATE_ADD(c.fecha_hora, INTERVAL 40 MINUTE), v.anamnesis, v.diagnostico, v.tratamiento
+FROM (
+    SELECT 'PAC-001' AS ficha, 'Propietaria refiere decaimiento, vómitos y falta de apetito desde hace 2 días.' AS anamnesis,
+           'Gastroenteritis aguda' AS diagnostico, 'Dieta blanda, hidratación oral y antibiótico por 5 días.' AS tratamiento
+    UNION ALL SELECT 'PAC-007', 'Se rasca y sacude la cabeza con frecuencia desde hace una semana.',
+           'Otitis externa leve', 'Limpieza ótica en consulta y antiinflamatorio por 3 días.'
+    UNION ALL SELECT 'PAC-009', 'Control anual de rutina, sin molestias.',
+           'Paciente sano', 'Aplicación de vacuna séxtuple y desparasitación.'
+) v
+JOIN mascota m ON m.codigo_ficha = v.ficha
+JOIN historia_clinica h ON h.id_mascota = m.id_mascota
+JOIN cita c ON c.id_mascota = m.id_mascota AND c.estado = 'Atendida';
+
+-- ---------- Receta médica (0..1 por atención) ----------
+INSERT IGNORE INTO receta_medica (id_atencion, fecha_emision, indicaciones)
+SELECT a.id_atencion, a.fecha_atencion, v.indicaciones
+FROM (
+    SELECT 'PAC-001' AS ficha, 'Administrar con alimento. Ofrecer agua fresca en pequeñas cantidades.' AS indicaciones
+    UNION ALL SELECT 'PAC-007', 'No mojar los oídos. Control en 7 días.'
+) v
+JOIN mascota m ON m.codigo_ficha = v.ficha
+JOIN cita c ON c.id_mascota = m.id_mascota AND c.estado = 'Atendida'
+JOIN atencion_medica a ON a.id_cita = c.id_cita;
+
+INSERT INTO detalle_receta (id_receta, id_producto, dosis, frecuencia, dias)
+SELECT r.id_receta, p.id_producto, v.dosis, v.frecuencia, v.dias
+FROM (
+    SELECT 'PAC-001' AS ficha, 'MED-001' AS codigo, '1 tableta' AS dosis, 'Cada 12 horas' AS frecuencia, 5 AS dias
+    UNION ALL SELECT 'PAC-001', 'MED-006', '1 cápsula', 'Cada 24 horas', 5
+    UNION ALL SELECT 'PAC-007', 'MED-002', '0.5 tableta', 'Cada 24 horas', 3
+) v
+JOIN mascota m ON m.codigo_ficha = v.ficha
+JOIN cita c ON c.id_mascota = m.id_mascota AND c.estado = 'Atendida'
+JOIN atencion_medica a ON a.id_cita = c.id_cita
+JOIN receta_medica r ON r.id_atencion = a.id_atencion
+JOIN producto p ON p.codigo = v.codigo
+WHERE NOT EXISTS (
+    SELECT 1 FROM detalle_receta d WHERE d.id_receta = r.id_receta AND d.id_producto = p.id_producto
+);
+
+-- ---------- Hojas de ruta Aristocar Deluxe (0..1 por cita) ----------
+INSERT IGNORE INTO hoja_ruta (id_cita, direccion_origen, direccion_destino, hora_programada, estado_traslado)
+SELECT c.id_cita, v.origen, 'Veterinaria Aristocat - Sede Los Olivos', DATE_SUB(c.fecha_hora, INTERVAL 30 MINUTE), v.estado_traslado
+FROM (
+    SELECT 'PAC-005' AS ficha, 'En Proceso' AS estado, 'Av. Universitaria 5480, Los Olivos' AS origen, 'En Camino' AS estado_traslado
+    UNION ALL SELECT 'PAC-008', 'Atendida', 'Av. Alfredo Mendiola 3560, Los Olivos', 'Completado'
+    UNION ALL SELECT 'PAC-012', 'Confirmada', 'Calle Las Begonias 88, Puente Piedra', 'Pendiente'
+) v
+JOIN mascota m ON m.codigo_ficha = v.ficha
+JOIN cita c ON c.id_mascota = m.id_mascota AND c.estado = v.estado;

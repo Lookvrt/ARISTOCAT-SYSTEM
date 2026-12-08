@@ -1,13 +1,19 @@
 import { useState, useEffect, useMemo } from 'react';
 import axiosClient, { extractError } from '../api/axiosClient';
 
-const FILTROS = ['Todas', 'Programada', 'Atendida', 'Cancelada'];
+const FILTROS = ['Todas', 'Programada', 'Confirmada', 'Atendida', 'Cancelada'];
 const CLIENTE_VACIO = { dni: '', nombres: '', apellidos: '', direccion: '', telefono: '', email: '' };
 const MASCOTA_VACIA = { idCliente: '', codigoFicha: '', nombre: '', especie: 'Canino', raza: '', sexo: 'M', fechaNacimiento: '' };
 const CITA_VACIA = { idMascota: '', fechaHora: '', tipoServicio: 'Consulta Médica' };
 
 const claseEstado = (estado) =>
-    estado === 'Atendida' ? 'badge-ok' : estado === 'Cancelada' ? 'badge-danger' : 'badge-warn';
+    estado === 'Atendida'
+        ? 'badge-ok'
+        : estado === 'Cancelada'
+            ? 'badge-danger'
+            : estado === 'Confirmada'
+                ? 'badge-info'
+                : 'badge-warn';
 
 const hoyLocal = () => {
   const d = new Date();
@@ -23,6 +29,7 @@ export default function RecepcionCitas({ onIrAComprobante }) {
   const [tab, setTab] = useState('cita');
   const [filtro, setFiltro] = useState('Todas');
   const [busqueda, setBusqueda] = useState('');
+  const [reprog, setReprog] = useState({ id: null, fechaHora: '' });
 
   const [clienteForm, setClienteForm] = useState(CLIENTE_VACIO);
   const [mascotaForm, setMascotaForm] = useState(MASCOTA_VACIA);
@@ -114,22 +121,31 @@ export default function RecepcionCitas({ onIrAComprobante }) {
     }
   };
 
+  const reprogramarCita = async (idCita) => {
+    if (!reprog.fechaHora) return;
+    try {
+      await axiosClient.patch(`/recepcion/citas/${idCita}/reprogramar`, { fechaHora: reprog.fechaHora });
+      setMsg({ type: 'success', text: `Turno #${idCita} reprogramado. Queda como programado hasta confirmarlo.` });
+      setReprog({ id: null, fechaHora: '' });
+      cargarDatos();
+    } catch (err) {
+      setMsg({ type: 'error', text: extractError(err) });
+    }
+  };
+
   /* ---------- Datos derivados ---------- */
   const hoy = hoyLocal();
-  const citasProgramadas = citas.filter((c) => c.estado === 'Programada').length;
+  const citasProgramadas = citas.filter((c) => c.estado === 'Programada' || c.estado === 'Confirmada').length;
   const citasHoy = citas.filter((c) => c.fechaHora?.startsWith(hoy) && c.estado !== 'Cancelada').length;
 
-  // Disponibilidad: no se permite el mismo servicio en el mismo horario si la cita sigue vigente.
-  const horarioOcupado = useMemo(() => {
-    if (!citaForm.fechaHora) return false;
-    const slot = citaForm.fechaHora.slice(0, 16);
-    return citas.some(
-        (c) =>
-            c.estado !== 'Cancelada' &&
-            c.tipoServicio === citaForm.tipoServicio &&
-            c.fechaHora?.slice(0, 16) === slot
-    );
-  }, [citas, citaForm.fechaHora, citaForm.tipoServicio]);
+  // Disponibilidad: igual que el backend, no puede haber dos citas vigentes en la misma fecha y hora.
+  const slotOcupado = (fechaHora, idIgnorar = null) =>
+      Boolean(fechaHora) &&
+      citas.some(
+          (c) => c.idCita !== idIgnorar && c.estado !== 'Cancelada' && c.fechaHora?.slice(0, 16) === fechaHora.slice(0, 16)
+      );
+
+  const horarioOcupado = slotOcupado(citaForm.fechaHora);
 
   const citasFiltradas = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -275,10 +291,45 @@ export default function RecepcionCitas({ onIrAComprobante }) {
                             <td>{c.tipoServicio}</td>
                             <td><span className={`badge ${claseEstado(c.estado)}`}>{c.estado}</span></td>
                             <td className="cell-actions">
-                              {c.estado === 'Programada' && (
-                                  <button type="button" className="btn btn-danger-outline btn-sm" onClick={() => cambiarEstadoCita(c.idCita, 'Cancelada')}>
-                                    Cancelar
-                                  </button>
+                              {reprog.id === c.idCita ? (
+                                  <span className="inline-edit">
+                              <input
+                                  type="datetime-local"
+                                  style={{ width: 'auto' }}
+                                  aria-label={`Nueva fecha y hora del turno ${c.idCita}`}
+                                  value={reprog.fechaHora}
+                                  onChange={(e) => setReprog({ ...reprog, fechaHora: e.target.value })}
+                                  autoFocus
+                              />
+                              <button
+                                  type="button"
+                                  className="btn btn-accent btn-sm"
+                                  disabled={!reprog.fechaHora || slotOcupado(reprog.fechaHora, c.idCita)}
+                                  onClick={() => reprogramarCita(c.idCita)}
+                              >
+                                OK
+                              </button>
+                              <button type="button" className="btn btn-outline btn-sm" onClick={() => setReprog({ id: null, fechaHora: '' })}>
+                                Cancelar
+                              </button>
+                                    {slotOcupado(reprog.fechaHora, c.idCita) && <span className="badge badge-danger">Horario ocupado</span>}
+                            </span>
+                              ) : (
+                                  (c.estado === 'Programada' || c.estado === 'Confirmada') && (
+                                      <div className="btn-group">
+                                        {c.estado === 'Programada' && (
+                                            <button type="button" className="btn btn-accent btn-sm" onClick={() => cambiarEstadoCita(c.idCita, 'Confirmada')}>
+                                              Confirmar
+                                            </button>
+                                        )}
+                                        <button type="button" className="btn btn-outline btn-sm" onClick={() => setReprog({ id: c.idCita, fechaHora: '' })}>
+                                          Reprogramar
+                                        </button>
+                                        <button type="button" className="btn btn-danger-outline btn-sm" onClick={() => cambiarEstadoCita(c.idCita, 'Cancelada')}>
+                                          Cancelar
+                                        </button>
+                                      </div>
+                                  )
                               )}
                               {c.estado === 'Atendida' && onIrAComprobante && (
                                   <button type="button" className="btn btn-outline btn-sm" onClick={onIrAComprobante}>
@@ -373,7 +424,7 @@ export default function RecepcionCitas({ onIrAComprobante }) {
                       <div className={`hint ${horarioOcupado ? 'hint-danger' : 'hint-ok'}`} role="status">
                         <span className="material-symbols-outlined" aria-hidden="true">{horarioOcupado ? 'event_busy' : 'event_available'}</span>
                         {horarioOcupado
-                            ? 'Este horario ya está ocupado para el servicio elegido. Prueba con otra hora.'
+                            ? 'Ya existe una cita en esa fecha y hora. Prueba con otro horario.'
                             : 'Horario disponible.'}
                       </div>
                   )}

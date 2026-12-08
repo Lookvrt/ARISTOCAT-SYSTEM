@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import axiosClient, { extractError } from '../api/axiosClient';
 
-export default function AuthLogin({ onLoginSuccess }) {
+export default function AuthLogin({ onLoginSuccess, aviso = '' }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -52,6 +52,13 @@ export default function AuthLogin({ onLoginSuccess }) {
               <h2>Iniciar sesión</h2>
               <p>Ingresa tus credenciales institucionales para acceder a tu espacio de trabajo.</p>
             </div>
+
+            {aviso && !error && (
+                <div className="alert alert-warn" role="status">
+                  <span className="material-symbols-outlined" aria-hidden="true">schedule</span>
+                  <span className="alert-text">{aviso}</span>
+                </div>
+            )}
 
             {error && (
                 <div className="alert alert-error" role="alert">

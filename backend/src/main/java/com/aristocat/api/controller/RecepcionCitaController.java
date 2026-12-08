@@ -60,6 +60,11 @@ public class RecepcionCitaController {
         return ResponseEntity.ok(recepcionService.listarCitas());
     }
 
+    @PatchMapping("/citas/{idCita}/reprogramar")
+    public ResponseEntity<Cita> reprogramarCita(@PathVariable Integer idCita, @RequestBody CitaRequest request) {
+        return ResponseEntity.ok(recepcionService.reprogramarCita(idCita, request.getFechaHora()));
+    }
+
     @PatchMapping("/citas/{idCita}/estado")
     public ResponseEntity<Cita> actualizarEstado(@PathVariable Integer idCita, @RequestParam String estado) {
         return ResponseEntity.ok(recepcionService.actualizarEstadoCita(idCita, estado));

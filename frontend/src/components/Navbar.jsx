@@ -1,9 +1,12 @@
-const TABS = [
-  { id: 'recepcion', label: 'Recepción y Citas', icon: 'calendar_month' },
-  { id: 'clinica', label: 'Atención Médica y Triaje', icon: 'stethoscope' },
-  { id: 'logistica', label: 'Estética y Aristocar Deluxe', icon: 'pets' },
-  { id: 'inventario', label: 'Farmacia y Facturación', icon: 'medication' },
-];
+const ETIQUETA_ROL = {
+  RECEPCIONISTA: 'Recepcionista',
+  MEDICO_VETERINARIO: 'Médico Veterinario',
+  ASISTENTE_VETERINARIO: 'Asistente Veterinario',
+  ESTETISTA: 'Estetista Animal',
+  ENCARGADO_FARMACIA: 'Encargado de Farmacia',
+  CONDUCTOR: 'Conductor Aristocar',
+  ADMINISTRADOR: 'Administrador de Sede',
+};
 
 const iniciales = (nombre = '') =>
     nombre
@@ -13,7 +16,7 @@ const iniciales = (nombre = '') =>
         .map((p) => p[0].toUpperCase())
         .join('') || 'U';
 
-export default function Navbar({ user, activeTab, onSelectTab, onLogout }) {
+export default function Navbar({ user, tabs = [], activeTab, onSelectTab, onLogout }) {
   const nombreUsuario = user?.username || user?.usuario || '';
 
   return (
@@ -48,7 +51,7 @@ export default function Navbar({ user, activeTab, onSelectTab, onLogout }) {
               <span className="user-pill" title="Rol activo">
                 <span className="user-avatar" aria-hidden="true">{iniciales(nombreUsuario)}</span>
                 {nombreUsuario}
-                <span className="user-role">· {user.rol}</span>
+                <span className="user-role">· {ETIQUETA_ROL[user.rol] || user.rol}</span>
               </span>
                   <button type="button" className="btn btn-danger-outline btn-sm" onClick={onLogout}>
                     <span className="material-symbols-outlined" aria-hidden="true">logout</span>
@@ -60,10 +63,10 @@ export default function Navbar({ user, activeTab, onSelectTab, onLogout }) {
         </div>
 
         {/* Navegación por módulos */}
-        {user && (
+        {user && tabs.length > 0 && (
             <div className="nav-bar-wrap">
               <nav className="nav-tabs" aria-label="Módulos operativos">
-                {TABS.map((tab) => {
+                {tabs.map((tab) => {
                   const isActive = activeTab === tab.id;
                   return (
                       <button

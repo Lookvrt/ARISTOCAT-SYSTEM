@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -134,6 +135,28 @@ public class RecepcionCitaService {
 
     public List<Cita> listarCitas() {
         return citaDAO.findAll();
+    }
+
+    // CUS-03: reprogramar una cita verificando disponibilidad horaria
+    @Transactional
+    public Cita reprogramarCita(Integer idCita, LocalDateTime nuevaFechaHora) {
+        Cita cita = citaDAO.findById(idCita)
+                .orElseThrow(() -> new IllegalArgumentException("Cita no encontrada."));
+
+        if (nuevaFechaHora == null) {
+            throw new IllegalArgumentException("Debe especificar la nueva fecha y hora de la cita.");
+        }
+        if ("Atendida".equalsIgnoreCase(cita.getEstado()) || "Cancelada".equalsIgnoreCase(cita.getEstado())) {
+            throw new IllegalStateException("Solo se pueden reprogramar citas programadas o confirmadas.");
+        }
+        if (!nuevaFechaHora.equals(cita.getFechaHora())
+                && citaDAO.existsByFechaHoraAndEstadoNot(nuevaFechaHora, "Cancelada")) {
+            throw new IllegalStateException("Cruce de horario: ya existe una cita programada en esa fecha y hora.");
+        }
+
+        cita.setFechaHora(nuevaFechaHora);
+        cita.setEstado("Programada"); // la nueva fecha debe confirmarse nuevamente
+        return citaDAO.save(cita);
     }
 
     public Cita actualizarEstadoCita(Integer idCita, String nuevoEstado) {

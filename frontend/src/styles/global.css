@@ -423,6 +423,8 @@ p {
   margin-bottom: 1.35rem;
 }
 
+.card-narrow { max-width: 680px; }
+
 .card-header {
   display: flex;
   flex-wrap: wrap;

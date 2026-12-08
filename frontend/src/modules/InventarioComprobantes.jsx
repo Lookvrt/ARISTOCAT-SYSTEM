@@ -24,7 +24,10 @@ function diasParaCaducar(fecha) {
   return Math.round((f - hoy) / 86400000);
 }
 
-export default function InventarioComprobantes() {
+export default function InventarioComprobantes({ rol }) {
+  // El recepcionista solo emite comprobantes; el control de stock es de farmacia (y del administrador).
+  const puedeInventario = rol === 'ENCARGADO_FARMACIA' || rol === 'ADMINISTRADOR';
+
   const [inventario, setInventario] = useState([]);
   const [clientes, setClientes] = useState([]);
   const [comprobanteEmitido, setComprobanteEmitido] = useState(null);
@@ -144,8 +147,12 @@ export default function InventarioComprobantes() {
       <div>
         <div className="module-header">
           <div>
-            <h1 className="module-title">Farmacia, PetShop y facturación</h1>
-            <p className="module-desc">Control de existencias con alertas preventivas y emisión de boletas y facturas electrónicas.</p>
+            <h1 className="module-title">{puedeInventario ? 'Farmacia, PetShop y facturación' : 'Facturación'}</h1>
+            <p className="module-desc">
+              {puedeInventario
+                  ? 'Control de existencias con alertas preventivas y emisión de boletas y facturas electrónicas.'
+                  : 'Cobro de servicios y productos con emisión de boletas y facturas electrónicas.'}
+            </p>
           </div>
           <span className="badge badge-ok">
           <span className="material-symbols-outlined" aria-hidden="true">point_of_sale</span>
@@ -153,36 +160,38 @@ export default function InventarioComprobantes() {
         </span>
         </div>
 
-        <div className="kpi-strip">
-          <div className="kpi-card">
-            <div>
-              <div className="kpi-label">Productos en catálogo</div>
-              <div className="kpi-value">{inventario.length}</div>
-              <div className="kpi-note">Fármacos, vacunas y PetShop</div>
+        {puedeInventario && (
+            <div className="kpi-strip">
+              <div className="kpi-card">
+                <div>
+                  <div className="kpi-label">Productos en catálogo</div>
+                  <div className="kpi-value">{inventario.length}</div>
+                  <div className="kpi-note">Fármacos, vacunas y PetShop</div>
+                </div>
+                <div className="kpi-badge kpi-badge-purple"><span className="material-symbols-outlined" aria-hidden="true">inventory_2</span></div>
+              </div>
+              <div className="kpi-card">
+                <div>
+                  <div className="kpi-label">Alertas de stock bajo o crítico</div>
+                  <div className={`kpi-value ${alertasStock > 0 ? 'is-warn' : 'is-ok'}`}>{alertasStock}</div>
+                  <div className="kpi-note">{alertasStock > 0 ? 'Requieren reposición en el Kardex' : 'Inventario al día'}</div>
+                </div>
+                <div className={`kpi-badge ${alertasStock > 0 ? 'kpi-badge-warn' : 'kpi-badge-mint'}`}>
+                  <span className="material-symbols-outlined" aria-hidden="true">{alertasStock > 0 ? 'warning' : 'check_circle'}</span>
+                </div>
+              </div>
+              <div className="kpi-card">
+                <div>
+                  <div className="kpi-label">Lotes por vencer (30 días)</div>
+                  <div className={`kpi-value ${porVencer > 0 ? 'is-warn' : 'is-ok'}`}>{porVencer}</div>
+                  <div className="kpi-note">Control de caducidad</div>
+                </div>
+                <div className={`kpi-badge ${porVencer > 0 ? 'kpi-badge-warn' : 'kpi-badge-mint'}`}>
+                  <span className="material-symbols-outlined" aria-hidden="true">event_busy</span>
+                </div>
+              </div>
             </div>
-            <div className="kpi-badge kpi-badge-purple"><span className="material-symbols-outlined" aria-hidden="true">inventory_2</span></div>
-          </div>
-          <div className="kpi-card">
-            <div>
-              <div className="kpi-label">Alertas de stock bajo o crítico</div>
-              <div className={`kpi-value ${alertasStock > 0 ? 'is-warn' : 'is-ok'}`}>{alertasStock}</div>
-              <div className="kpi-note">{alertasStock > 0 ? 'Requieren reposición en el Kardex' : 'Inventario al día'}</div>
-            </div>
-            <div className={`kpi-badge ${alertasStock > 0 ? 'kpi-badge-warn' : 'kpi-badge-mint'}`}>
-              <span className="material-symbols-outlined" aria-hidden="true">{alertasStock > 0 ? 'warning' : 'check_circle'}</span>
-            </div>
-          </div>
-          <div className="kpi-card">
-            <div>
-              <div className="kpi-label">Lotes por vencer (30 días)</div>
-              <div className={`kpi-value ${porVencer > 0 ? 'is-warn' : 'is-ok'}`}>{porVencer}</div>
-              <div className="kpi-note">Control de caducidad</div>
-            </div>
-            <div className={`kpi-badge ${porVencer > 0 ? 'kpi-badge-warn' : 'kpi-badge-mint'}`}>
-              <span className="material-symbols-outlined" aria-hidden="true">event_busy</span>
-            </div>
-          </div>
-        </div>
+        )}
 
         {msg.text && (
             <div className={`alert ${msg.type === 'error' ? 'alert-error' : 'alert-success'}`} role={msg.type === 'error' ? 'alert' : 'status'}>
@@ -194,95 +203,96 @@ export default function InventarioComprobantes() {
             </div>
         )}
 
-        <div className="layout layout-7-5">
+        <div className={`layout ${puedeInventario ? 'layout-7-5' : ''}`}>
           {/* Inventario */}
-          <section className="card" aria-labelledby="titulo-inventario">
-            <div className="card-header">
-              <h2 className="card-title" id="titulo-inventario">
-                <span className="card-title-dot" />
-                Inventario de farmacia y PetShop
-              </h2>
-              <div className="pill-filters" role="group" aria-label="Filtrar por estado de stock">
-                {FILTROS.map(([id, label]) => (
-                    <button
-                        key={id}
-                        type="button"
-                        className={`pill ${filtro === id ? 'active' : ''}`}
-                        aria-pressed={filtro === id}
-                        onClick={() => setFiltro(id)}
-                    >
-                      {label} ({contar(id)})
-                    </button>
-                ))}
-              </div>
-            </div>
+          {puedeInventario && (
+              <section className="card" aria-labelledby="titulo-inventario">
+                <div className="card-header">
+                  <h2 className="card-title" id="titulo-inventario">
+                    <span className="card-title-dot" />
+                    Inventario de farmacia y PetShop
+                  </h2>
+                  <div className="pill-filters" role="group" aria-label="Filtrar por estado de stock">
+                    {FILTROS.map(([id, label]) => (
+                        <button
+                            key={id}
+                            type="button"
+                            className={`pill ${filtro === id ? 'active' : ''}`}
+                            aria-pressed={filtro === id}
+                            onClick={() => setFiltro(id)}
+                        >
+                          {label} ({contar(id)})
+                        </button>
+                    ))}
+                  </div>
+                </div>
 
-            <div className="toolbar">
-              <div className="input-icon">
-                <span className="material-symbols-outlined" aria-hidden="true">search</span>
-                <input
-                    type="search"
-                    aria-label="Buscar producto"
-                    placeholder="Buscar por código, producto o categoría..."
-                    value={busqueda}
-                    onChange={(e) => setBusqueda(e.target.value)}
-                />
-              </div>
-            </div>
+                <div className="toolbar">
+                  <div className="input-icon">
+                    <span className="material-symbols-outlined" aria-hidden="true">search</span>
+                    <input
+                        type="search"
+                        aria-label="Buscar producto"
+                        placeholder="Buscar por código, producto o categoría..."
+                        value={busqueda}
+                        onChange={(e) => setBusqueda(e.target.value)}
+                    />
+                  </div>
+                </div>
 
-            <div className="table-wrap">
-              <table>
-                <thead>
-                <tr>
-                  <th>Código</th>
-                  <th>Producto</th>
-                  <th>Stock / mínimo</th>
-                  <th>Precio</th>
-                  <th>Caducidad</th>
-                  <th>Estado</th>
-                  <th>Kardex</th>
-                </tr>
-                </thead>
-                <tbody>
-                {filas.length === 0 ? (
-                    <tr className="is-empty"><td colSpan={7}>No hay productos que coincidan con el filtro.</td></tr>
-                ) : (
-                    filas.map((row) => {
-                      const p = row.producto || row;
-                      const sem = semaforoDe(row);
-                      const dias = diasParaCaducar(p.fechaCaducidad);
-                      const minimo = Number(p.stockMinimo) || 0;
-                      const pct = Math.min(100, Math.round((Number(p.stockActual) / Math.max(minimo * 2, 1)) * 100));
-                      const editando = ingreso.id === p.idProducto;
-                      return (
-                          <tr key={p.idProducto}>
-                            <td className="cell-code">{p.codigo}</td>
-                            <td>
-                              <span className="cell-main">{p.nombre}</span>
-                              <span className="cell-sub">{p.categoria}{p.lote ? ` · Lote ${p.lote}` : ''}</span>
-                            </td>
-                            <td>
-                              <span className="cell-num">{p.stockActual} / {p.stockMinimo}</span>
-                              <span className={`meter ${sem === 'CRITICO' ? 'is-danger' : sem === 'BAJO' ? 'is-warn' : ''}`} aria-hidden="true">
+                <div className="table-wrap">
+                  <table>
+                    <thead>
+                    <tr>
+                      <th>Código</th>
+                      <th>Producto</th>
+                      <th>Stock / mínimo</th>
+                      <th>Precio</th>
+                      <th>Caducidad</th>
+                      <th>Estado</th>
+                      <th>Kardex</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    {filas.length === 0 ? (
+                        <tr className="is-empty"><td colSpan={7}>No hay productos que coincidan con el filtro.</td></tr>
+                    ) : (
+                        filas.map((row) => {
+                          const p = row.producto || row;
+                          const sem = semaforoDe(row);
+                          const dias = diasParaCaducar(p.fechaCaducidad);
+                          const minimo = Number(p.stockMinimo) || 0;
+                          const pct = Math.min(100, Math.round((Number(p.stockActual) / Math.max(minimo * 2, 1)) * 100));
+                          const editando = ingreso.id === p.idProducto;
+                          return (
+                              <tr key={p.idProducto}>
+                                <td className="cell-code">{p.codigo}</td>
+                                <td>
+                                  <span className="cell-main">{p.nombre}</span>
+                                  <span className="cell-sub">{p.categoria}{p.lote ? ` · Lote ${p.lote}` : ''}</span>
+                                </td>
+                                <td>
+                                  <span className="cell-num">{p.stockActual} / {p.stockMinimo}</span>
+                                  <span className={`meter ${sem === 'CRITICO' ? 'is-danger' : sem === 'BAJO' ? 'is-warn' : ''}`} aria-hidden="true">
                             <span style={{ width: `${pct}%` }} />
                           </span>
-                            </td>
-                            <td className="cell-num">S/ {Number(p.precioUnitario).toFixed(2)}</td>
-                            <td>
-                              {dias === null ? (
-                                  <span className="cell-sub">—</span>
-                              ) : dias < 0 ? (
-                                  <span className="badge badge-danger">Vencido</span>
-                              ) : dias <= 30 ? (
-                                  <span className="badge badge-warn">Vence en {dias} d</span>
-                              ) : (
-                                  <span className="cell-num">{String(p.fechaCaducidad).slice(0, 10)}</span>
-                              )}
-                            </td>
-                            <td><span className={`badge ${claseSemaforo(sem)}`}>{etiquetaSemaforo(sem)}</span></td>
-                            <td className="cell-actions">
-                              {editando ? (
-                                  <span className="inline-edit">
+                                </td>
+                                <td className="cell-num">S/ {Number(p.precioUnitario).toFixed(2)}</td>
+                                <td>
+                                  {dias === null ? (
+                                      <span className="cell-sub">—</span>
+                                  ) : dias < 0 ? (
+                                      <span className="badge badge-danger">Vencido</span>
+                                  ) : dias <= 30 ? (
+                                      <span className="badge badge-warn">Vence en {dias} d</span>
+                                  ) : (
+                                      <span className="cell-num">{String(p.fechaCaducidad).slice(0, 10)}</span>
+                                  )}
+                                </td>
+                                <td><span className={`badge ${claseSemaforo(sem)}`}>{etiquetaSemaforo(sem)}</span></td>
+                                <td className="cell-actions">
+                                  {editando ? (
+                                      <span className="inline-edit">
                               <input
                                   type="number"
                                   min="1"
@@ -299,23 +309,24 @@ export default function InventarioComprobantes() {
                                 Cancelar
                               </button>
                             </span>
-                              ) : (
-                                  <button type="button" className="btn btn-outline btn-sm" onClick={() => setIngreso({ id: p.idProducto, cantidad: '10' })}>
-                                    + Ingreso
-                                  </button>
-                              )}
-                            </td>
-                          </tr>
-                      );
-                    })
-                )}
-                </tbody>
-              </table>
-            </div>
-          </section>
+                                  ) : (
+                                      <button type="button" className="btn btn-outline btn-sm" onClick={() => setIngreso({ id: p.idProducto, cantidad: '10' })}>
+                                        + Ingreso
+                                      </button>
+                                  )}
+                                </td>
+                              </tr>
+                          );
+                        })
+                    )}
+                    </tbody>
+                  </table>
+                </div>
+              </section>
+          )}
 
           {/* Caja */}
-          <section className="card" aria-labelledby="titulo-caja">
+          <section className={`card ${puedeInventario ? '' : 'card-narrow'}`} aria-labelledby="titulo-caja">
             <div className="card-header">
               <h2 className="card-title" id="titulo-caja">
                 <span className="card-title-dot is-accent" />

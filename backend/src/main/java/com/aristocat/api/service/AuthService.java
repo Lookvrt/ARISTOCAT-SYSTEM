@@ -5,12 +5,12 @@ import com.aristocat.api.dto.LoginResponse;
 import com.aristocat.api.entity.Usuario;
 import com.aristocat.api.repository.UsuarioDAO;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
 
@@ -19,6 +19,8 @@ import java.util.List;
 public class AuthService {
 
     private final UsuarioDAO usuarioDAO;
+    private final JwtService jwtService;
+    private final PasswordEncoder passwordEncoder;
 
     // CUS-01: Autenticar Usuario
     public LoginResponse autenticar(LoginRequest request) {
@@ -29,13 +31,11 @@ public class AuthService {
         Usuario usuario = usuarioDAO.findByUsernameAndActivoTrue(request.getUsername().trim())
                 .orElseThrow(() -> new IllegalArgumentException("Usuario no encontrado o inactivo."));
 
-        String hashIngresado = sha256(request.getPassword());
-        if (!usuario.getPasswordHash().equalsIgnoreCase(hashIngresado)) {
+        if (!contrasenaValida(request.getPassword(), usuario)) {
             throw new IllegalArgumentException("Contraseña incorrecta.");
         }
 
-        String rawToken = usuario.getUsername() + ":" + usuario.getRol() + ":" + System.currentTimeMillis();
-        String token = Base64.getEncoder().encodeToString(rawToken.getBytes(StandardCharsets.UTF_8));
+        String token = jwtService.generarToken(usuario);
 
         return LoginResponse.builder()
                 .idUsuario(usuario.getIdUsuario())
@@ -48,6 +48,21 @@ public class AuthService {
 
     public List<Usuario> listarUsuariosActivos() {
         return usuarioDAO.findAll();
+    }
+
+    // Contraseñas con BCrypt. Si el usuario aún tiene el hash SHA-256 anterior, se acepta una vez
+    // y se convierte automáticamente a BCrypt (se puede quitar esta rama cuando todos hayan migrado).
+    private boolean contrasenaValida(String passwordIngresada, Usuario usuario) {
+        String almacenado = usuario.getPasswordHash();
+        if (almacenado.startsWith("$2")) {
+            return passwordEncoder.matches(passwordIngresada, almacenado);
+        }
+        if (almacenado.equalsIgnoreCase(sha256(passwordIngresada))) {
+            usuario.setPasswordHash(passwordEncoder.encode(passwordIngresada));
+            usuarioDAO.save(usuario);
+            return true;
+        }
+        return false;
     }
 
     private String sha256(String input) {
