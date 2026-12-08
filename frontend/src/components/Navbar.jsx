@@ -16,12 +16,11 @@ const iniciales = (nombre = '') =>
         .map((p) => p[0].toUpperCase())
         .join('') || 'U';
 
-export default function Navbar({ user, tabs = [], activeTab, onSelectTab, onLogout }) {
+export default function Navbar({ user, menuAbierto = false, onToggleMenu, onLogout }) {
   const nombreUsuario = user?.username || user?.usuario || '';
 
   return (
       <header className="topbar">
-        {/* Franja institucional */}
         <div className="topbar-banner">
           <div className="topbar-banner-inner">
             <span className="topbar-banner-tag">Clínica Veterinaria Aristocat · Sede Los Olivos</span>
@@ -29,9 +28,23 @@ export default function Navbar({ user, tabs = [], activeTab, onSelectTab, onLogo
           </div>
         </div>
 
-        {/* Cabecera principal */}
         <div className="topbar-inner">
           <div className="brand-box">
+            {user && onToggleMenu && (
+                <button
+                    type="button"
+                    className="btn btn-outline btn-sm sidebar-toggle"
+                    aria-expanded={menuAbierto}
+                    aria-controls="menu-lateral"
+                    aria-label={menuAbierto ? 'Cerrar menú de módulos' : 'Abrir menú de módulos'}
+                    onClick={onToggleMenu}
+                >
+              <span className="material-symbols-outlined" aria-hidden="true">
+                {menuAbierto ? 'close' : 'menu'}
+              </span>
+                  Menú
+                </button>
+            )}
             <img
                 className="brand-logo-img"
                 src="/images/logo-clinica-veterinaria.png"
@@ -61,34 +74,6 @@ export default function Navbar({ user, tabs = [], activeTab, onSelectTab, onLogo
             )}
           </div>
         </div>
-
-        {/* Navegación por módulos */}
-        {user && tabs.length > 0 && (
-            <div className="nav-bar-wrap">
-              <nav className="nav-tabs" aria-label="Módulos operativos">
-                {tabs.map((tab) => {
-                  const isActive = activeTab === tab.id;
-                  return (
-                      <a
-                          key={tab.id}
-                          href={tab.path}
-                          className={`nav-tab ${isActive ? 'active' : ''}`}
-                          aria-current={isActive ? 'page' : undefined}
-                          onClick={(e) => {
-                            // Permite abrir en otra pestaña con Ctrl/Cmd + clic
-                            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-                            e.preventDefault();
-                            onSelectTab(tab.id);
-                          }}
-                      >
-                        <span className="material-symbols-outlined" aria-hidden="true">{tab.icon}</span>
-                        {tab.label}
-                      </a>
-                  );
-                })}
-              </nav>
-            </div>
-        )}
       </header>
   );
 }

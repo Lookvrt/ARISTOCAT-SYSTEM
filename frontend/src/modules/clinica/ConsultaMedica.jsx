@@ -1,0 +1,385 @@
+import { useState, useEffect } from 'react';
+import axiosClient, { extractError } from '../../api/axiosClient';
+import Alerta, { useMensaje } from '../../components/Alerta';
+import ColaPacientes from '../../components/ColaPacientes';
+import ConstantesVitales from '../../components/ConstantesVitales';
+import PageHeader from '../../components/PageHeader';
+
+const ATENCION_VACIA = { idMascota: '', idCita: '', anamnesis: '', diagnostico: '', tratamiento: '', indicacionesReceta: '' };
+const MED_VACIO = { idProducto: '', dosis: '', frecuencia: '', dias: 3 };
+const esEstetica = (c) => /est[eé]tica|baño|grooming/i.test(c.tipoServicio || '');
+
+export default function ConsultaMedica({ triajes = {} }) {
+    const [citas, setCitas] = useState([]);
+    const [mascotas, setMascotas] = useState([]);
+    const [productos, setProductos] = useState([]);
+    const [historia, setHistoria] = useState(null);
+    const { msg, ok, error: mostrarError, limpiar } = useMensaje();
+
+    const [atencionForm, setAtencionForm] = useState(ATENCION_VACIA);
+    const [detallesReceta, setDetallesReceta] = useState([]);
+    const [itemMed, setItemMed] = useState(MED_VACIO);
+
+    const cargarDatos = async () => {
+        try {
+            const [resC, resM, resP] = await Promise.all([
+                axiosClient.get('/recepcion/citas'),
+                axiosClient.get('/recepcion/mascotas'),
+                axiosClient.get('/inventario/productos'),
+            ]);
+            setCitas(resC.data);
+            setMascotas(resM.data);
+            setProductos(resP.data.map((x) => x.producto || x));
+        } catch (err) {
+            mostrarError(extractError(err));
+        }
+    };
+
+    useEffect(() => {
+        cargarDatos();
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+    const idMascotaDe = (c) => c.mascota?.idMascota ?? c.idMascota;
+    const mascotaDe = (c) => c.mascota || mascotas.find((m) => m.idMascota === c.idMascota);
+    const citasPendientes = citas.filter((c) => c.estado !== 'Atendida' && c.estado !== 'Cancelada' && !esEstetica(c));
+    const listosIds = Object.keys(triajes).map((id) => Number(id));
+
+    const verHistoria = async (idMascota) => {
+        if (!idMascota) {
+            setHistoria(null);
+            return;
+        }
+        try {
+            const { data } = await axiosClient.get(`/clinica/historias/mascota/${idMascota}`);
+            setHistoria(data);
+        } catch (err) {
+            mostrarError(extractError(err));
+        }
+    };
+
+    const seleccionarCita = (c) => {
+        const idMascota = String(idMascotaDe(c) ?? '');
+        setAtencionForm((f) => ({ ...f, idCita: String(c.idCita), idMascota }));
+        verHistoria(idMascota);
+    };
+
+    const prodSeleccionado = productos.find((p) => String(p.idProducto) === String(itemMed.idProducto));
+    const sinStock = prodSeleccionado && Number(prodSeleccionado.stockActual) <= 0;
+    const stockCritico =
+        prodSeleccionado && !sinStock && Number(prodSeleccionado.stockActual) <= Number(prodSeleccionado.stockMinimo ?? 0);
+
+    const agregarMedicamento = () => {
+        if (!itemMed.idProducto || !itemMed.dosis) {
+            mostrarError('Selecciona un fármaco e indica la dosis para agregarlo a la receta.');
+            return;
+        }
+        if (sinStock) {
+            mostrarError(`Stock insuficiente: ${prodSeleccionado.nombre} no tiene unidades disponibles en farmacia.`);
+            return;
+        }
+        setDetallesReceta([
+            ...detallesReceta,
+            {
+                ...itemMed,
+                idProducto: Number(itemMed.idProducto),
+                nombreProducto: prodSeleccionado ? prodSeleccionado.nombre : `Producto #${itemMed.idProducto}`,
+                dias: Number(itemMed.dias) || 1,
+                stockBajo: Boolean(stockCritico),
+            },
+        ]);
+        setItemMed(MED_VACIO);
+    };
+
+    const quitarMedicamento = (idx) => {
+        setDetallesReceta(detallesReceta.filter((_, i) => i !== idx));
+    };
+
+    const registrarAtencion = async (e) => {
+        e.preventDefault();
+        try {
+            const payloadDetalles = detallesReceta.map(({ idProducto, dosis, frecuencia, dias }) => ({
+                idProducto,
+                dosis,
+                frecuencia,
+                dias,
+            }));
+            await axiosClient.post('/clinica/atenciones', {
+                idMascota: Number(atencionForm.idMascota),
+                idCita: atencionForm.idCita ? Number(atencionForm.idCita) : null,
+                anamnesis: atencionForm.anamnesis,
+                diagnostico: atencionForm.diagnostico,
+                tratamiento: atencionForm.tratamiento,
+                indicacionesReceta: atencionForm.indicacionesReceta,
+                medicamentos: payloadDetalles,
+            });
+            ok('Atención médica y receta electrónica registradas correctamente.');
+            const mascotaActual = atencionForm.idMascota;
+            setDetallesReceta([]);
+            setAtencionForm({ ...ATENCION_VACIA, idMascota: mascotaActual });
+            if (mascotaActual) verHistoria(mascotaActual);
+            cargarDatos();
+        } catch (err) {
+            mostrarError(extractError(err));
+        }
+    };
+
+    const triajeActivo = triajes[atencionForm.idCita];
+    const mascotaActiva = mascotas.find((m) => String(m.idMascota) === String(atencionForm.idMascota));
+    const atencionesPrevias = historia?.atenciones || historia?.historiaClinica?.atenciones || [];
+    const expediente = historia?.historiaClinica || historia;
+
+    return (
+        <div>
+            <PageHeader
+                titulo="Consulta médica y receta electrónica"
+                descripcion="Evaluación clínica, revisión de expediente digital y prescripción vinculada a farmacia."
+            >
+        <span className="badge badge-ok">
+          <span className="material-symbols-outlined" aria-hidden="true">medical_services</span>
+          Consultorio veterinario
+        </span>
+            </PageHeader>
+
+            <Alerta msg={msg} onCerrar={limpiar} />
+
+            <ColaPacientes
+                citas={citasPendientes}
+                mascotaDe={mascotaDe}
+                seleccionadoId={atencionForm.idCita}
+                onSelect={seleccionarCita}
+                listos={listosIds}
+                etiquetaListo="Triaje listo"
+            />
+
+            <div className={`layout ${historia ? 'layout-7-5' : ''}`}>
+                <section className="card" aria-labelledby="titulo-consulta">
+                    <div className="card-header">
+                        <h2 className="card-title" id="titulo-consulta">
+                            <span className="card-title-dot" />
+                            Registro de atención clínica
+                        </h2>
+                        <span className="card-hint">Descuento automático en farmacia</span>
+                    </div>
+
+                    <ConstantesVitales triaje={triajeActivo} especie={mascotaActiva?.especie} />
+
+                    <form onSubmit={registrarAtencion}>
+                        <div className="grid-form-2">
+                            <div className="form-group">
+                                <label htmlFor="aten-pac">Paciente</label>
+                                <select
+                                    id="aten-pac"
+                                    value={atencionForm.idMascota}
+                                    onChange={(e) => {
+                                        setAtencionForm({ ...atencionForm, idMascota: e.target.value });
+                                        verHistoria(e.target.value);
+                                    }}
+                                    required
+                                >
+                                    <option value="">-- Seleccione paciente --</option>
+                                    {mascotas.map((m) => (
+                                        <option key={m.idMascota} value={m.idMascota}>
+                                            [{m.codigoFicha}] {m.nombre}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                            <div className="form-group">
+                                <label htmlFor="aten-cita">Cita asociada</label>
+                                <select
+                                    id="aten-cita"
+                                    value={atencionForm.idCita}
+                                    onChange={(e) => setAtencionForm({ ...atencionForm, idCita: e.target.value })}
+                                    required
+                                >
+                                    <option value="">-- Seleccione turno --</option>
+                                    {citasPendientes.map((c) => (
+                                        <option key={c.idCita} value={c.idCita}>
+                                            Turno #{c.idCita} ({c.estado})
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+
+                        <div className="form-group">
+                            <label htmlFor="aten-anam">Anamnesis y motivo de consulta</label>
+                            <textarea
+                                id="aten-anam"
+                                rows={3}
+                                placeholder="Síntomas, evolución, apetito y hallazgos..."
+                                value={atencionForm.anamnesis}
+                                onChange={(e) => setAtencionForm({ ...atencionForm, anamnesis: e.target.value })}
+                            />
+                        </div>
+
+                        <div className="grid-form-2">
+                            <div className="form-group">
+                                <label htmlFor="aten-diag">Diagnóstico</label>
+                                <input
+                                    id="aten-diag"
+                                    value={atencionForm.diagnostico}
+                                    onChange={(e) => setAtencionForm({ ...atencionForm, diagnostico: e.target.value })}
+                                    required
+                                />
+                            </div>
+                            <div className="form-group">
+                                <label htmlFor="aten-trat">Tratamiento indicado</label>
+                                <input
+                                    id="aten-trat"
+                                    value={atencionForm.tratamiento}
+                                    onChange={(e) => setAtencionForm({ ...atencionForm, tratamiento: e.target.value })}
+                                />
+                            </div>
+                        </div>
+
+                        <div className="sub-box">
+                            <div className="sub-box-title">
+                                <span>Prescripción de medicamentos</span>
+                                <span>
+                  {detallesReceta.length} {detallesReceta.length === 1 ? 'fármaco añadido' : 'fármacos añadidos'}
+                </span>
+                            </div>
+                            <div className="rx-row">
+                                <div className="form-group is-flush">
+                                    <label htmlFor="rx-prod">Fármaco</label>
+                                    <select
+                                        id="rx-prod"
+                                        value={itemMed.idProducto}
+                                        onChange={(e) => setItemMed({ ...itemMed, idProducto: e.target.value })}
+                                    >
+                                        <option value="">Seleccionar fármaco...</option>
+                                        {productos.map((p) => (
+                                            <option key={p.idProducto} value={p.idProducto}>
+                                                {p.nombre} ({Number(p.stockActual) <= 0 ? 'sin stock' : `stock: ${p.stockActual}`})
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+                                <div className="form-group is-flush">
+                                    <label htmlFor="rx-dosis">Dosis</label>
+                                    <input
+                                        id="rx-dosis"
+                                        placeholder="1 tab"
+                                        value={itemMed.dosis}
+                                        onChange={(e) => setItemMed({ ...itemMed, dosis: e.target.value })}
+                                    />
+                                </div>
+                                <div className="form-group is-flush">
+                                    <label htmlFor="rx-frec">Frecuencia</label>
+                                    <input
+                                        id="rx-frec"
+                                        placeholder="c/12h"
+                                        value={itemMed.frecuencia}
+                                        onChange={(e) => setItemMed({ ...itemMed, frecuencia: e.target.value })}
+                                    />
+                                </div>
+                                <div className="form-group is-flush">
+                                    <label htmlFor="rx-dias">Días</label>
+                                    <input
+                                        id="rx-dias"
+                                        className="is-mono"
+                                        type="number"
+                                        min="1"
+                                        value={itemMed.dias}
+                                        onChange={(e) => setItemMed({ ...itemMed, dias: e.target.value })}
+                                    />
+                                </div>
+                                <button type="button" className="btn btn-outline" onClick={agregarMedicamento} disabled={sinStock}>
+                                    + Agregar
+                                </button>
+                            </div>
+
+                            {sinStock && (
+                                <div className="hint hint-danger" role="alert" style={{ marginTop: '0.7rem', marginBottom: 0 }}>
+                                    <span className="material-symbols-outlined" aria-hidden="true">production_quantity_limits</span>
+                                    Stock insuficiente: {prodSeleccionado.nombre} no tiene unidades disponibles. Elige una alternativa.
+                                </div>
+                            )}
+                            {stockCritico && (
+                                <div className="hint hint-warn" role="status" style={{ marginTop: '0.7rem', marginBottom: 0 }}>
+                                    <span className="material-symbols-outlined" aria-hidden="true">warning</span>
+                                    Stock crítico: quedan {prodSeleccionado.stockActual} unidades de {prodSeleccionado.nombre}. Avisa a farmacia.
+                                </div>
+                            )}
+
+                            {detallesReceta.length > 0 && (
+                                <ul className="item-chip-list">
+                                    {detallesReceta.map((d, idx) => (
+                                        <li key={idx} className={`item-chip ${d.stockBajo ? 'is-warn' : ''}`}>
+                      <span>
+                        <strong>{d.nombreProducto}</strong> · Dosis: {d.dosis}
+                          {d.frecuencia ? ` · ${d.frecuencia}` : ''} · {d.dias} {d.dias === 1 ? 'día' : 'días'}
+                          {d.stockBajo && (
+                              <span className="badge badge-warn" style={{ marginLeft: '0.5rem' }}>
+                            Stock bajo
+                          </span>
+                          )}
+                      </span>
+                                            <button
+                                                type="button"
+                                                className="btn btn-danger-outline btn-sm"
+                                                onClick={() => quitarMedicamento(idx)}
+                                            >
+                                                Quitar
+                                            </button>
+                                        </li>
+                                    ))}
+                                </ul>
+                            )}
+                        </div>
+
+                        <div className="card-footer">
+                            <button type="submit" className="btn btn-accent">
+                                <span className="material-symbols-outlined" aria-hidden="true">prescriptions</span>
+                                Guardar atención y emitir receta
+                            </button>
+                        </div>
+                    </form>
+                </section>
+
+                {historia && (
+                    <section className="card" aria-labelledby="titulo-expediente">
+                        <div className="card-header">
+                            <h2 className="card-title" id="titulo-expediente">
+                                <span className="card-title-dot is-accent" />
+                                Expediente {expediente?.numeroExpediente || 'activo'}
+                            </h2>
+                            <span className="badge badge-info">Apertura: {expediente?.fechaApertura || 'registrada'}</span>
+                        </div>
+
+                        {Array.isArray(atencionesPrevias) && atencionesPrevias.length > 0 ? (
+                            <div className="table-wrap">
+                                <table>
+                                    <thead>
+                                    <tr>
+                                        <th>Fecha</th>
+                                        <th>Diagnóstico</th>
+                                        <th>Tratamiento</th>
+                                    </tr>
+                                    </thead>
+                                    <tbody>
+                                    {atencionesPrevias.map((at, i) => (
+                                        <tr key={at.idAtencion || i}>
+                                            <td className="cell-num">{at.fechaAtencion?.replace('T', ' ').slice(0, 10) || '-'}</td>
+                                            <td>
+                                                <span className="cell-main">{at.diagnostico}</span>
+                                                {at.anamnesis && <span className="cell-sub">{at.anamnesis}</span>}
+                                            </td>
+                                            <td>{at.tratamiento || '-'}</td>
+                                        </tr>
+                                    ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        ) : (
+                            <p className="card-hint">
+                                El paciente tiene expediente activo y aún no registra atenciones previas.
+                            </p>
+                        )}
+                    </section>
+                )}
+            </div>
+        </div>
+    );
+}
