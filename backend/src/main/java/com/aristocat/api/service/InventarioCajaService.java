@@ -69,6 +69,12 @@ public class InventarioCajaService {
         if (producto.getIdProducto() == null && productoDAO.findByCodigo(producto.getCodigo()).isPresent()) {
             throw new IllegalArgumentException("Ya existe un producto con el código " + producto.getCodigo());
         }
+        if (producto.getStockActual() == null) {
+            producto.setStockActual(0);
+        }
+        if (producto.getStockMinimo() == null) {
+            producto.setStockMinimo(5);
+        }
         return productoDAO.save(producto);
     }
 

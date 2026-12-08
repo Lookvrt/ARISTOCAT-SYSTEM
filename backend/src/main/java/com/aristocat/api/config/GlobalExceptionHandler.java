@@ -29,4 +29,12 @@ public class GlobalExceptionHandler {
                 "timestamp", LocalDateTime.now().toString()
         ));
     }
+
+    @ExceptionHandler(org.springframework.dao.DataIntegrityViolationException.class)
+    public ResponseEntity<Map<String, Object>> handleDataIntegrity(Exception ex) {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of(
+                "error", "Conflicto de datos: verifica que no existan registros duplicados o campos obligatorios vacíos.",
+                "timestamp", LocalDateTime.now().toString()
+        ));
+    }
 }

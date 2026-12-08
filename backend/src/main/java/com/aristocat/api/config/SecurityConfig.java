@@ -61,6 +61,8 @@ public class SecurityConfig {
                         // Triaje (CUS-04) y atención médica (CUS-05)
                         .requestMatchers("/api/clinica/triaje", "/api/clinica/triaje/**")
                         .hasAnyRole(ASISTENTE, MEDICO, ADMIN)
+                        .requestMatchers(HttpMethod.GET, "/api/clinica/recetas/**")
+                        .hasAnyRole(RECEPCIONISTA, FARMACIA, MEDICO, ADMIN)
                         .requestMatchers("/api/clinica/**").hasAnyRole(MEDICO, ADMIN)
 
                         // Estética (CUS-06) y Aristocar Deluxe (CUS-09)

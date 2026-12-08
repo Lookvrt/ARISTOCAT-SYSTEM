@@ -14,6 +14,7 @@ export default function ConsultaMedica({ triajes = {} }) {
     const [mascotas, setMascotas] = useState([]);
     const [productos, setProductos] = useState([]);
     const [historia, setHistoria] = useState(null);
+    const [triajeRemoto, setTriajeRemoto] = useState(null);
     const { msg, ok, error: mostrarError, limpiar } = useMensaje();
 
     const [atencionForm, setAtencionForm] = useState(ATENCION_VACIA);
@@ -78,10 +79,20 @@ export default function ConsultaMedica({ triajes = {} }) {
         }
     };
 
-    const seleccionarCita = (c) => {
+    const seleccionarCita = async (c) => {
         const idMascota = String(idMascotaDe(c) ?? '');
         setAtencionForm((f) => ({ ...f, idCita: String(c.idCita), idMascota }));
+        setTriajeRemoto(null);
         verHistoria(idMascota);
+
+        if (!triajes[c.idCita]) {
+            try {
+                const { data } = await axiosClient.get(`/clinica/triaje/cita/${c.idCita}`);
+                setTriajeRemoto(data);
+            } catch {
+                setTriajeRemoto(null);
+            }
+        }
     };
 
     const prodSeleccionado = productos.find((p) => String(p.idProducto) === String(itemMed.idProducto));
@@ -136,6 +147,7 @@ export default function ConsultaMedica({ triajes = {} }) {
             ok('Atención médica y receta electrónica registradas correctamente.');
             const mascotaActual = atencionForm.idMascota;
             setDetallesReceta([]);
+            setTriajeRemoto(null);
             setAtencionForm({ ...ATENCION_VACIA, idMascota: mascotaActual });
             if (mascotaActual) verHistoria(mascotaActual);
             await cargarDatos(true);
@@ -145,7 +157,7 @@ export default function ConsultaMedica({ triajes = {} }) {
     };
 
     const citaActiva = citasPendientes.find((c) => String(c.idCita) === String(atencionForm.idCita));
-    const triajeActivo = triajes[atencionForm.idCita] || citaActiva?.triaje;
+    const triajeActivo = triajes[atencionForm.idCita] || triajeRemoto || citaActiva?.triaje;
     const mascotaActiva = mascotas.find((m) => String(m.idMascota) === String(atencionForm.idMascota));
     const atencionesPrevias = historia?.atenciones || historia?.historiaClinica?.atenciones || [];
     const expediente = historia?.historiaClinica || historia;
