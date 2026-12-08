@@ -25,3 +25,8 @@ build/
 
 ### VS Code ###
 .vscode/
+
+### Sistema Operativo ###
+Thumbs.db
+Desktop.ini
+.DS_Store
