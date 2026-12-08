@@ -18,7 +18,7 @@ El proyecto está organizado como un monorepo dividido en **Frontend SPA** y **B
 | :--- | :--- | :--- |
 | **Frontend (Presentación)** | React + Vite + Axios | Interfaz web SPA responsiva para los distintos perfiles operativos. |
 | **Backend (Lógica y Acceso a Datos)** | Java 21 + Spring Boot + Spring Data JPA | API REST con controladores, servicios de negocio, seguridad JWT y repositorios DAO. |
-| **Base de Datos (Persistencia)** | MySQL Server 8.0 (`aristocat_db`) | Base de datos relacional normalizada en 3FN (12 tablas). |
+| **Base de Datos (Persistencia)** | MySQL Server 8.0 (`aristocat_db`) | Base de datos relacional normalizada en 3FN (14 tablas). |
 
 ---
 

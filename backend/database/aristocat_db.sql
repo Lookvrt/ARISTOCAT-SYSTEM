@@ -1,11 +1,9 @@
 -- Base de datos Clínica Veterinaria Aristocat - Sede Los Olivos
--- Si deseas reiniciar la estructura desde cero, descomenta la siguiente línea:
--- DROP DATABASE IF EXISTS aristocat_db;
-
-CREATE DATABASE IF NOT EXISTS aristocat_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+DROP DATABASE IF EXISTS aristocat_db;
+CREATE DATABASE aristocat_db CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE aristocat_db;
 
-CREATE TABLE IF NOT EXISTS usuario (
+CREATE TABLE usuario (
     id_usuario INT AUTO_INCREMENT PRIMARY KEY,
     username VARCHAR(50) UNIQUE NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
@@ -14,7 +12,7 @@ CREATE TABLE IF NOT EXISTS usuario (
     activo BOOLEAN NOT NULL DEFAULT TRUE
 );
 
-CREATE TABLE IF NOT EXISTS cliente (
+CREATE TABLE cliente (
     id_cliente INT AUTO_INCREMENT PRIMARY KEY,
     dni VARCHAR(8) UNIQUE NOT NULL,
     nombres VARCHAR(100) NOT NULL,
@@ -24,7 +22,7 @@ CREATE TABLE IF NOT EXISTS cliente (
     email VARCHAR(100)
 );
 
-CREATE TABLE IF NOT EXISTS mascota (
+CREATE TABLE mascota (
     id_mascota INT AUTO_INCREMENT PRIMARY KEY,
     id_cliente INT NOT NULL,
     codigo_ficha VARCHAR(20) UNIQUE NOT NULL,
@@ -36,7 +34,7 @@ CREATE TABLE IF NOT EXISTS mascota (
     CONSTRAINT fk_mascota_cliente FOREIGN KEY (id_cliente) REFERENCES cliente(id_cliente)
 );
 
-CREATE TABLE IF NOT EXISTS historia_clinica (
+CREATE TABLE historia_clinica (
     id_historia INT AUTO_INCREMENT PRIMARY KEY,
     id_mascota INT UNIQUE NOT NULL,
     numero_expediente VARCHAR(20) UNIQUE NOT NULL,
@@ -44,7 +42,7 @@ CREATE TABLE IF NOT EXISTS historia_clinica (
     CONSTRAINT fk_hc_mascota FOREIGN KEY (id_mascota) REFERENCES mascota(id_mascota)
 );
 
-CREATE TABLE IF NOT EXISTS cita (
+CREATE TABLE cita (
     id_cita INT AUTO_INCREMENT PRIMARY KEY,
     id_mascota INT NOT NULL,
     fecha_hora DATETIME NOT NULL,
@@ -53,7 +51,7 @@ CREATE TABLE IF NOT EXISTS cita (
     CONSTRAINT fk_cita_mascota FOREIGN KEY (id_mascota) REFERENCES mascota(id_mascota)
 );
 
-CREATE TABLE IF NOT EXISTS triaje (
+CREATE TABLE triaje (
     id_triaje INT AUTO_INCREMENT PRIMARY KEY,
     id_cita INT UNIQUE NOT NULL,
     peso DECIMAL(5,2) NOT NULL,
@@ -63,7 +61,7 @@ CREATE TABLE IF NOT EXISTS triaje (
     CONSTRAINT fk_triaje_cita FOREIGN KEY (id_cita) REFERENCES cita(id_cita)
 );
 
-CREATE TABLE IF NOT EXISTS atencion_medica (
+CREATE TABLE atencion_medica (
     id_atencion INT AUTO_INCREMENT PRIMARY KEY,
     id_historia INT NOT NULL,
     id_cita INT UNIQUE,
@@ -75,7 +73,7 @@ CREATE TABLE IF NOT EXISTS atencion_medica (
     CONSTRAINT fk_atencion_cita FOREIGN KEY (id_cita) REFERENCES cita(id_cita)
 );
 
-CREATE TABLE IF NOT EXISTS receta_medica (
+CREATE TABLE receta_medica (
     id_receta INT AUTO_INCREMENT PRIMARY KEY,
     id_atencion INT UNIQUE NOT NULL,
     fecha_emision DATETIME NOT NULL,
@@ -83,7 +81,7 @@ CREATE TABLE IF NOT EXISTS receta_medica (
     CONSTRAINT fk_receta_atencion FOREIGN KEY (id_atencion) REFERENCES atencion_medica(id_atencion)
 );
 
-CREATE TABLE IF NOT EXISTS producto (
+CREATE TABLE producto (
     id_producto INT AUTO_INCREMENT PRIMARY KEY,
     codigo VARCHAR(30) UNIQUE NOT NULL,
     nombre VARCHAR(100) NOT NULL,
@@ -93,7 +91,7 @@ CREATE TABLE IF NOT EXISTS producto (
     precio_unitario DECIMAL(10,2) NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS detalle_receta (
+CREATE TABLE detalle_receta (
     id_detalle INT AUTO_INCREMENT PRIMARY KEY,
     id_receta INT NOT NULL,
     id_producto INT NOT NULL,
@@ -105,7 +103,7 @@ CREATE TABLE IF NOT EXISTS detalle_receta (
     CONSTRAINT fk_detalle_producto FOREIGN KEY (id_producto) REFERENCES producto(id_producto)
 );
 
-CREATE TABLE IF NOT EXISTS hoja_ruta (
+CREATE TABLE hoja_ruta (
     id_hoja_ruta INT AUTO_INCREMENT PRIMARY KEY,
     id_cita INT UNIQUE NOT NULL,
     direccion_origen VARCHAR(200) NOT NULL,
@@ -115,7 +113,7 @@ CREATE TABLE IF NOT EXISTS hoja_ruta (
     CONSTRAINT fk_hoja_ruta_cita FOREIGN KEY (id_cita) REFERENCES cita(id_cita)
 );
 
-CREATE TABLE IF NOT EXISTS lote_producto (
+CREATE TABLE lote_producto (
     id_lote INT AUTO_INCREMENT PRIMARY KEY,
     id_producto INT NOT NULL,
     codigo_lote VARCHAR(30) NOT NULL,
@@ -126,7 +124,7 @@ CREATE TABLE IF NOT EXISTS lote_producto (
 );
 
 -- Comprobantes de pago emitidos (CUS-08). Serie B001 (boleta) / F001 (factura) + correlativo de 8 dígitos.
-CREATE TABLE IF NOT EXISTS comprobante (
+CREATE TABLE comprobante (
     id_comprobante INT AUTO_INCREMENT PRIMARY KEY,
     tipo_comprobante VARCHAR(10) NOT NULL,
     serie VARCHAR(4) NOT NULL,
@@ -143,7 +141,7 @@ CREATE TABLE IF NOT EXISTS comprobante (
     CONSTRAINT fk_comprobante_cita FOREIGN KEY (id_cita) REFERENCES cita(id_cita)
 );
 
-CREATE TABLE IF NOT EXISTS detalle_comprobante (
+CREATE TABLE detalle_comprobante (
     id_detalle_comprobante INT AUTO_INCREMENT PRIMARY KEY,
     id_comprobante INT NOT NULL,
     id_producto INT NULL,
@@ -158,7 +156,7 @@ CREATE TABLE IF NOT EXISTS detalle_comprobante (
 -- =====================================================================
 -- DATOS INICIALES (7 roles operativos - contraseña para todos: 123456)
 -- =====================================================================
-INSERT IGNORE INTO usuario (username, password_hash, nombre_completo, rol, activo) VALUES
+INSERT INTO usuario (username, password_hash, nombre_completo, rol, activo) VALUES
 ('recepcion', '$2b$10$RVbH.6WcvZcO7K68m9sBh.XifZ/H4IrPHzi0GMUPGepqec2cn2TfG', 'Camila Torres (Recepción)', 'RECEPCIONISTA', TRUE),
 ('veterinario', '$2b$10$RVbH.6WcvZcO7K68m9sBh.XifZ/H4IrPHzi0GMUPGepqec2cn2TfG', 'Dr. Sebastián Vega', 'MEDICO_VETERINARIO', TRUE),
 ('asistente', '$2b$10$RVbH.6WcvZcO7K68m9sBh.XifZ/H4IrPHzi0GMUPGepqec2cn2TfG', 'Luis Mendoza (Triaje)', 'ASISTENTE_VETERINARIO', TRUE),
@@ -168,7 +166,7 @@ INSERT IGNORE INTO usuario (username, password_hash, nombre_completo, rol, activ
 ('admin', '$2b$10$RVbH.6WcvZcO7K68m9sBh.XifZ/H4IrPHzi0GMUPGepqec2cn2TfG', 'Admin Sede Los Olivos', 'ADMINISTRADOR', TRUE);
 
 -- ---------- Productos ----------
-INSERT IGNORE INTO producto (codigo, nombre, categoria, stock_actual, stock_minimo, precio_unitario) VALUES
+INSERT INTO producto (codigo, nombre, categoria, stock_actual, stock_minimo, precio_unitario) VALUES
 ('MED-001', 'Amoxicilina + Ácido Clavulánico 250mg', 'Antibiótico', 24, 10, 35.00),
 ('MED-002', 'Meloxicam 2mg Antiinflamatorio', 'Analgésico', 8, 10, 28.50),
 ('MED-003', 'Metronidazol 250mg', 'Antibiótico', 40, 10, 18.50),
@@ -186,8 +184,8 @@ INSERT IGNORE INTO producto (codigo, nombre, categoria, stock_actual, stock_mini
 ('PET-004', 'Arena Sanitaria para Gatos 10kg', 'PetShop', 25, 8, 38.00),
 ('PET-005', 'Acondicionador Pelo Largo 500ml', 'Estética / Higiene', 11, 4, 36.00);
 
--- ---------- Lotes y vencimientos ----------
-INSERT IGNORE INTO lote_producto (id_producto, codigo_lote, fecha_vencimiento, cantidad)
+-- ---------- Lotes y vencimientos (sincronizados al 100% con stock_actual) ----------
+INSERT INTO lote_producto (id_producto, codigo_lote, fecha_vencimiento, cantidad)
 SELECT p.id_producto, v.lote, DATE_ADD(CURDATE(), INTERVAL v.dias DAY), v.cantidad
 FROM (
     SELECT 'MED-001' AS codigo, 'LT-A101' AS lote, 240 AS dias, 24 AS cantidad
@@ -202,12 +200,15 @@ FROM (
     UNION ALL SELECT 'VAC-002', 'LT-V202', 150, 20
     UNION ALL SELECT 'VAC-003', 'LT-V303', -5, 10
     UNION ALL SELECT 'PET-001', 'LT-P001', 500, 15
+    UNION ALL SELECT 'PET-002', 'LT-P002', 320, 18
     UNION ALL SELECT 'PET-003', 'LT-P003', 60, 9
+    UNION ALL SELECT 'PET-004', 'LT-P004', 280, 25
+    UNION ALL SELECT 'PET-005', 'LT-P005', 210, 11
 ) v
 JOIN producto p ON p.codigo = v.codigo;
 
 -- ---------- Clientes ----------
-INSERT IGNORE INTO cliente (dni, nombres, apellidos, direccion, telefono, email) VALUES
+INSERT INTO cliente (dni, nombres, apellidos, direccion, telefono, email) VALUES
 ('70123456', 'Rosa Elena', 'Quispe Huamán', 'Jr. Las Palmeras 420, Los Olivos', '987654321', 'rosa.quispe@correo.com'),
 ('45678912', 'Miguel Ángel', 'Paredes Soto', 'Av. Carlos Izaguirre 1250, Los Olivos', '956321478', 'miguel.paredes@correo.com'),
 ('72345198', 'Lucía Fernanda', 'Torres Vega', 'Calle Los Jazmines 315, Independencia', '945123687', 'lucia.torres@correo.com'),
@@ -218,7 +219,7 @@ INSERT IGNORE INTO cliente (dni, nombres, apellidos, direccion, telefono, email)
 ('46781234', 'Pedro Pablo', 'Chávez Linares', 'Calle Las Begonias 88, Puente Piedra', '921478563', NULL);
 
 -- ---------- Mascotas ----------
-INSERT IGNORE INTO mascota (id_cliente, codigo_ficha, nombre, especie, raza, sexo, fecha_nacimiento)
+INSERT INTO mascota (id_cliente, codigo_ficha, nombre, especie, raza, sexo, fecha_nacimiento)
 SELECT c.id_cliente, v.ficha, v.nombre, v.especie, v.raza, v.sexo, v.fnac
 FROM (
     SELECT '70123456' AS dni, 'PAC-001' AS ficha, 'Max' AS nombre, 'Canino' AS especie, 'Labrador Retriever' AS raza, 'M' AS sexo, '2021-03-14' AS fnac
@@ -237,11 +238,9 @@ FROM (
 JOIN cliente c ON c.dni = v.dni;
 
 -- ---------- Historias clínicas ----------
-INSERT IGNORE INTO historia_clinica (id_mascota, numero_expediente, fecha_apertura)
+INSERT INTO historia_clinica (id_mascota, numero_expediente, fecha_apertura)
 SELECT m.id_mascota, CONCAT('EXP-', LPAD(m.id_mascota, 4, '0')), DATE_SUB(CURDATE(), INTERVAL 90 DAY)
-FROM mascota m
-WHERE m.codigo_ficha LIKE 'PAC-%'
-  AND NOT EXISTS (SELECT 1 FROM historia_clinica h WHERE h.id_mascota = m.id_mascota);
+FROM mascota m;
 
 -- ---------- Citas ----------
 INSERT INTO cita (id_mascota, fecha_hora, tipo_servicio, estado)
@@ -249,8 +248,8 @@ SELECT m.id_mascota, v.fecha_hora, v.tipo, v.estado
 FROM (
     -- Hoy
     SELECT 'PAC-001' AS ficha, TIMESTAMP(CURDATE(), '09:00:00') AS fecha_hora, 'Consulta Médica' AS tipo, 'Atendida' AS estado
-    UNION ALL SELECT 'PAC-002', TIMESTAMP(CURDATE(), '10:30:00'), 'Consulta Médica', 'Confirmada'
-    UNION ALL SELECT 'PAC-003', TIMESTAMP(CURDATE(), '11:00:00'), 'Consulta Médica', 'Programada'
+    UNION ALL SELECT 'PAC-002', TIMESTAMP(CURDATE(), '10:30:00'), 'Consulta Médica', 'En Atención'
+    UNION ALL SELECT 'PAC-003', TIMESTAMP(CURDATE(), '11:00:00'), 'Consulta Médica', 'Confirmada'
     UNION ALL SELECT 'PAC-004', TIMESTAMP(CURDATE(), '12:00:00'), 'Estética', 'Programada'
     UNION ALL SELECT 'PAC-005', TIMESTAMP(CURDATE(), '15:00:00'), 'Estética', 'En Proceso'
     UNION ALL SELECT 'PAC-006', TIMESTAMP(CURDATE(), '16:00:00'), 'Consulta Médica', 'Programada'
@@ -266,11 +265,10 @@ FROM (
     UNION ALL SELECT 'PAC-002', TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 2 DAY), '15:30:00'), 'Estética', 'Programada'
     UNION ALL SELECT 'PAC-003', TIMESTAMP(DATE_ADD(CURDATE(), INTERVAL 3 DAY), '09:00:00'), 'Consulta Médica', 'Programada'
 ) v
-JOIN mascota m ON m.codigo_ficha = v.ficha
-WHERE NOT EXISTS (SELECT 1 FROM cita c WHERE c.id_mascota = m.id_mascota AND c.fecha_hora = v.fecha_hora);
+JOIN mascota m ON m.codigo_ficha = v.ficha;
 
--- ---------- Triaje ----------
-INSERT IGNORE INTO triaje (id_cita, peso, temperatura, frecuencia_cardiaca, observaciones)
+-- ---------- Triaje (solo citas en estado 'En Atención' o 'Atendida') ----------
+INSERT INTO triaje (id_cita, peso, temperatura, frecuencia_cardiaca, observaciones)
 SELECT c.id_cita, v.peso, v.temperatura, v.fc, v.obs
 FROM (
     SELECT 'PAC-001' AS ficha, TIMESTAMP(CURDATE(), '09:00:00') AS fh, 28.40 AS peso, 39.2 AS temperatura, 110 AS fc, 'Decaído, mucosas rosadas, leve deshidratación.' AS obs
@@ -281,8 +279,8 @@ FROM (
 JOIN mascota m ON m.codigo_ficha = v.ficha
 JOIN cita c ON c.id_mascota = m.id_mascota AND c.fecha_hora = v.fh;
 
--- ---------- Atención médica ----------
-INSERT IGNORE INTO atencion_medica (id_historia, id_cita, fecha_atencion, anamnesis, diagnostico, tratamiento)
+-- ---------- Atención médica (solo citas en estado 'Atendida') ----------
+INSERT INTO atencion_medica (id_historia, id_cita, fecha_atencion, anamnesis, diagnostico, tratamiento)
 SELECT h.id_historia, c.id_cita, DATE_ADD(c.fecha_hora, INTERVAL 40 MINUTE), v.anamnesis, v.diagnostico, v.tratamiento
 FROM (
     SELECT 'PAC-001' AS ficha, TIMESTAMP(CURDATE(), '09:00:00') AS fh,
@@ -300,7 +298,7 @@ JOIN historia_clinica h ON h.id_mascota = m.id_mascota
 JOIN cita c ON c.id_mascota = m.id_mascota AND c.fecha_hora = v.fh;
 
 -- ---------- Receta médica y detalles (con cantidad) ----------
-INSERT IGNORE INTO receta_medica (id_atencion, fecha_emision, indicaciones)
+INSERT INTO receta_medica (id_atencion, fecha_emision, indicaciones)
 SELECT a.id_atencion, a.fecha_atencion, v.indicaciones
 FROM (
     SELECT 'PAC-001' AS ficha, TIMESTAMP(CURDATE(), '09:00:00') AS fh, 'Administrar con alimento. Ofrecer agua fresca en pequeñas cantidades.' AS indicaciones
@@ -321,13 +319,10 @@ JOIN mascota m ON m.codigo_ficha = v.ficha
 JOIN cita c ON c.id_mascota = m.id_mascota AND c.fecha_hora = v.fh
 JOIN atencion_medica a ON a.id_cita = c.id_cita
 JOIN receta_medica r ON r.id_atencion = a.id_atencion
-JOIN producto p ON p.codigo = v.codigo
-WHERE NOT EXISTS (
-    SELECT 1 FROM detalle_receta d WHERE d.id_receta = r.id_receta AND d.id_producto = p.id_producto
-);
+JOIN producto p ON p.codigo = v.codigo;
 
 -- ---------- Hojas de ruta Aristocar Deluxe ----------
-INSERT IGNORE INTO hoja_ruta (id_cita, direccion_origen, direccion_destino, hora_programada, estado_traslado)
+INSERT INTO hoja_ruta (id_cita, direccion_origen, direccion_destino, hora_programada, estado_traslado)
 SELECT c.id_cita, v.origen, 'Veterinaria Aristocat - Sede Los Olivos', DATE_SUB(c.fecha_hora, INTERVAL 30 MINUTE), v.estado_traslado
 FROM (
     SELECT 'PAC-005' AS ficha, TIMESTAMP(CURDATE(), '15:00:00') AS fh, 'Av. Universitaria 5480, Los Olivos' AS origen, 'En Camino' AS estado_traslado
@@ -338,8 +333,8 @@ JOIN mascota m ON m.codigo_ficha = v.ficha
 JOIN cita c ON c.id_mascota = m.id_mascota AND c.fecha_hora = v.fh;
 
 -- ---------- Comprobantes de prueba (CUS-08) ----------
--- Nota: la cita atendida de PAC-007 se deja intencionalmente sin comprobante para probar su cobro en Caja.
-INSERT IGNORE INTO comprobante (tipo_comprobante, serie, correlativo, numero_comprobante, fecha_emision, documento_cliente, nombre_cliente, id_cita, subtotal, igv, total)
+-- Nota: las citas atendidas de PAC-001 y PAC-007 se dejan sin comprobante para probar su cobro con receta en Caja.
+INSERT INTO comprobante (tipo_comprobante, serie, correlativo, numero_comprobante, fecha_emision, documento_cliente, nombre_cliente, id_cita, subtotal, igv, total)
 SELECT 'BOLETA', 'B001', 1, 'B001-00000001', DATE_ADD(c.fecha_hora, INTERVAL 50 MINUTE),
        cl.dni, CONCAT(cl.nombres, ' ', cl.apellidos), c.id_cita, 72.03, 12.97, 85.00
 FROM mascota m
@@ -351,11 +346,9 @@ INSERT INTO detalle_comprobante (id_comprobante, id_producto, descripcion, canti
 SELECT comp.id_comprobante, p.id_producto, p.nombre, 1, 65.00, 65.00
 FROM comprobante comp
 JOIN producto p ON p.codigo = 'VAC-001'
-WHERE comp.numero_comprobante = 'B001-00000001'
-  AND NOT EXISTS (SELECT 1 FROM detalle_comprobante d WHERE d.id_comprobante = comp.id_comprobante AND d.id_producto = p.id_producto);
+WHERE comp.numero_comprobante = 'B001-00000001';
 
 INSERT INTO detalle_comprobante (id_comprobante, id_producto, descripcion, cantidad, precio_unitario, subtotal)
 SELECT comp.id_comprobante, NULL, 'Servicio de Vacunación y Control', 1, 20.00, 20.00
 FROM comprobante comp
-WHERE comp.numero_comprobante = 'B001-00000001'
-  AND NOT EXISTS (SELECT 1 FROM detalle_comprobante d WHERE d.id_comprobante = comp.id_comprobante AND d.id_producto IS NULL);
+WHERE comp.numero_comprobante = 'B001-00000001';

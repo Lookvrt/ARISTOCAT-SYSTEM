@@ -6,7 +6,7 @@ import ConstantesVitales from '../../components/ConstantesVitales';
 import PageHeader from '../../components/PageHeader';
 
 const ATENCION_VACIA = { idMascota: '', idCita: '', anamnesis: '', diagnostico: '', tratamiento: '', indicacionesReceta: '' };
-const MED_VACIO = { idProducto: '', dosis: '', frecuencia: '', dias: 3 };
+const MED_VACIO = { idProducto: '', cantidad: 1, dosis: '', frecuencia: '', dias: 3 };
 const esEstetica = (c) => /est[eé]tica|baño|grooming/i.test(c.tipoServicio || '');
 
 export default function ConsultaMedica({ triajes = {} }) {
@@ -101,6 +101,7 @@ export default function ConsultaMedica({ triajes = {} }) {
         prodSeleccionado && !sinStock && Number(prodSeleccionado.stockActual) <= Number(prodSeleccionado.stockMinimo ?? 0);
 
     const agregarMedicamento = () => {
+        const cant = Math.max(1, parseInt(itemMed.cantidad, 10) || 1);
         if (!itemMed.idProducto || !itemMed.dosis) {
             mostrarError('Selecciona un fármaco e indica la dosis para agregarlo a la receta.');
             return;
@@ -109,12 +110,23 @@ export default function ConsultaMedica({ triajes = {} }) {
             mostrarError(`Stock insuficiente: ${prodSeleccionado.nombre} no tiene unidades disponibles en farmacia.`);
             return;
         }
+        const yaAgregado = detallesReceta
+            .filter((d) => String(d.idProducto) === String(itemMed.idProducto))
+            .reduce((acc, d) => acc + Number(d.cantidad || 1), 0);
+
+        if (prodSeleccionado && cant + yaAgregado > Number(prodSeleccionado.stockActual)) {
+            mostrarError(
+                `Stock insuficiente: solo hay ${prodSeleccionado.stockActual} unidades disponibles de ${prodSeleccionado.nombre}.`
+            );
+            return;
+        }
         setDetallesReceta([
             ...detallesReceta,
             {
                 ...itemMed,
                 idProducto: Number(itemMed.idProducto),
                 nombreProducto: prodSeleccionado ? prodSeleccionado.nombre : `Producto #${itemMed.idProducto}`,
+                cantidad: cant,
                 dias: Number(itemMed.dias) || 1,
                 stockBajo: Boolean(stockCritico),
             },
@@ -129,8 +141,9 @@ export default function ConsultaMedica({ triajes = {} }) {
     const registrarAtencion = async (e) => {
         e.preventDefault();
         try {
-            const payloadDetalles = detallesReceta.map(({ idProducto, dosis, frecuencia, dias }) => ({
+            const payloadDetalles = detallesReceta.map(({ idProducto, cantidad, dosis, frecuencia, dias }) => ({
                 idProducto,
+                cantidad: Number(cantidad) || 1,
                 dosis,
                 frecuencia,
                 dias,
@@ -282,7 +295,8 @@ export default function ConsultaMedica({ triajes = {} }) {
                                     {detallesReceta.length} {detallesReceta.length === 1 ? 'fármaco añadido' : 'fármacos añadidos'}
                                 </span>
                             </div>
-                            <div className="rx-row">
+                            <div className="rx-row"
+                                 style={{ gridTemplateColumns: 'minmax(180px, 2fr) 72px 95px 95px 72px auto' }}>
                                 <div className="form-group is-flush">
                                     <label htmlFor="rx-prod">Fármaco</label>
                                     <select
@@ -297,6 +311,18 @@ export default function ConsultaMedica({ triajes = {} }) {
                                             </option>
                                         ))}
                                     </select>
+                                </div>
+                                <div className="form-group is-flush">
+                                    <label htmlFor="rx-cant">Cant.</label>
+                                    <input
+                                        id="rx-cant"
+                                        className="is-mono"
+                                        type="number"
+                                        min="1"
+                                        max={prodSeleccionado?.stockActual || undefined}
+                                        value={itemMed.cantidad}
+                                        onChange={(e) => setItemMed({ ...itemMed, cantidad: e.target.value })}
+                                    />
                                 </div>
                                 <div className="form-group is-flush">
                                     <label htmlFor="rx-dosis">Dosis</label>
@@ -350,7 +376,7 @@ export default function ConsultaMedica({ triajes = {} }) {
                                     {detallesReceta.map((d, idx) => (
                                         <li key={idx} className={`item-chip ${d.stockBajo ? 'is-warn' : ''}`}>
                                             <span>
-                                                <strong>{d.nombreProducto}</strong> · Dosis: {d.dosis}
+                                                <strong>{d.nombreProducto}</strong> (x{d.cantidad}) · Dosis: {d.dosis}
                                                 {d.frecuencia ? ` · ${d.frecuencia}` : ''} · {d.dias} {d.dias === 1 ? 'día' : 'días'}
                                                 {d.stockBajo && (
                                                     <span className="badge badge-warn" style={{ marginLeft: '0.5rem' }}>
