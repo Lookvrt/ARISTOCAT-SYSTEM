@@ -1,10 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import axiosClient, { extractError } from '../../api/axiosClient';
 import Alerta, { useMensaje } from '../../components/Alerta';
 import ColaPacientes from '../../components/ColaPacientes';
 import ConstantesVitales from '../../components/ConstantesVitales';
 import PageHeader from '../../components/PageHeader';
-import { evaluarVitales } from '../../utils/vitales';
+import { evaluarVitales } from '../../utils/Vitales.js';
 
 const TRIAJE_VACIO = { idCita: '', peso: '', temperatura: '', frecuenciaCardiaca: '', observaciones: '' };
 const esEstetica = (c) => /est[eé]tica|baño|grooming/i.test(c.tipoServicio || '');
@@ -20,7 +20,7 @@ export default function Triaje({ triajes = {}, onTriajeRegistrado }) {
     const { msg, ok, error: mostrarError, limpiar } = useMensaje();
     const [triajeForm, setTriajeForm] = useState(TRIAJE_VACIO);
 
-    const cargarDatos = async () => {
+    const cargarDatos = useCallback(async (silencioso = false) => {
         try {
             const [resC, resM] = await Promise.all([
                 axiosClient.get('/recepcion/citas'),
@@ -29,27 +29,49 @@ export default function Triaje({ triajes = {}, onTriajeRegistrado }) {
             setCitas(resC.data);
             setMascotas(resM.data);
         } catch (err) {
-            mostrarError(extractError(err));
+            if (!silencioso) mostrarError(extractError(err));
         }
-    };
+    }, [mostrarError]);
 
     useEffect(() => {
         cargarDatos();
-    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+        const intervalo = setInterval(() => {
+            if (document.visibilityState === 'visible') cargarDatos(true);
+        }, 12000);
+        const alVolver = () => {
+            if (document.visibilityState === 'visible') cargarDatos(true);
+        };
+        document.addEventListener('visibilitychange', alVolver);
+        return () => {
+            clearInterval(intervalo);
+            document.removeEventListener('visibilitychange', alVolver);
+        };
+    }, [cargarDatos]);
+
+    // Si otro usuario ya atendió el triaje de la cita seleccionada, limpiar el formulario
+    useEffect(() => {
+        if (!triajeForm.idCita) return;
+        const sigueConfirmada = citas.some(
+            (c) => String(c.idCita) === String(triajeForm.idCita) && c.estado === 'Confirmada' && !esEstetica(c)
+        );
+        if (!sigueConfirmada) {
+            setTriajeForm(TRIAJE_VACIO);
+        }
+    }, [citas, triajeForm.idCita]);
 
     const mascotaDe = (c) => c.mascota || mascotas.find((m) => m.idMascota === c.idMascota);
-    const citasPendientes = citas.filter((c) => c.estado !== 'Atendida' && c.estado !== 'Cancelada' && !esEstetica(c));
+    const citasPendientes = citas.filter((c) => c.estado === 'Confirmada' && !esEstetica(c));
 
-    const citaSeleccionada = citas.find((c) => String(c.idCita) === String(triajeForm.idCita));
+    const citaSeleccionada = citasPendientes.find((c) => String(c.idCita) === String(triajeForm.idCita));
     const mascotaSeleccionada = citaSeleccionada ? mascotaDe(citaSeleccionada) : undefined;
     const especie = mascotaSeleccionada?.especie;
     const alertas = evaluarVitales(triajeForm, especie);
-    const listosIds = Object.keys(triajes).map((id) => Number(id));
 
     const registrarTriaje = async (e) => {
         e.preventDefault();
+        const idCitaActual = triajeForm.idCita;
         const payload = {
-            idCita: Number(triajeForm.idCita),
+            idCita: Number(idCitaActual),
             peso: Number(triajeForm.peso),
             temperatura: Number(triajeForm.temperatura),
             frecuenciaCardiaca: triajeForm.frecuenciaCardiaca ? Number(triajeForm.frecuenciaCardiaca) : null,
@@ -57,9 +79,10 @@ export default function Triaje({ triajes = {}, onTriajeRegistrado }) {
         };
         try {
             await axiosClient.post('/clinica/triaje', payload);
-            onTriajeRegistrado?.(triajeForm.idCita, { ...triajeForm });
-            ok('Constantes vitales registradas. Paciente habilitado para consulta médica.');
-            setTriajeForm((f) => ({ ...TRIAJE_VACIO, idCita: f.idCita }));
+            onTriajeRegistrado?.(idCitaActual, { ...triajeForm });
+            ok('Constantes vitales registradas. Paciente derivado a consulta médica.');
+            setTriajeForm(TRIAJE_VACIO);
+            await cargarDatos(true);
         } catch (err) {
             mostrarError(extractError(err));
         }
@@ -86,8 +109,7 @@ export default function Triaje({ triajes = {}, onTriajeRegistrado }) {
                 mascotaDe={mascotaDe}
                 seleccionadoId={triajeForm.idCita}
                 onSelect={(c) => setTriajeForm((f) => ({ ...f, idCita: String(c.idCita) }))}
-                listos={listosIds}
-                etiquetaListo="Triaje listo"
+                mensajeVacio="No hay pacientes confirmados pendientes de triaje. Cuando Recepción confirme una llegada, aparecerá aquí."
             />
 
             <div className="layout layout-7-5">
@@ -102,14 +124,14 @@ export default function Triaje({ triajes = {}, onTriajeRegistrado }) {
 
                     <form onSubmit={registrarTriaje}>
                         <div className="form-group">
-                            <label htmlFor="tri-cita">Cita programada</label>
+                            <label htmlFor="tri-cita">Cita confirmada en espera</label>
                             <select
                                 id="tri-cita"
                                 value={triajeForm.idCita}
                                 onChange={(e) => setTriajeForm({ ...triajeForm, idCita: e.target.value })}
                                 required
                             >
-                                <option value="">-- Seleccione cita en espera --</option>
+                                <option value="">-- Seleccione paciente confirmado --</option>
                                 {citasPendientes.map((c) => (
                                     <option key={c.idCita} value={c.idCita}>
                                         Turno #{c.idCita} - {mascotaDe(c)?.nombre || `Mascota #${c.idMascota}`} ({c.tipoServicio})

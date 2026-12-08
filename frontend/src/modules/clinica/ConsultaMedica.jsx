@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import axiosClient, { extractError } from '../../api/axiosClient';
 import Alerta, { useMensaje } from '../../components/Alerta';
 import ColaPacientes from '../../components/ColaPacientes';
@@ -20,7 +20,7 @@ export default function ConsultaMedica({ triajes = {} }) {
     const [detallesReceta, setDetallesReceta] = useState([]);
     const [itemMed, setItemMed] = useState(MED_VACIO);
 
-    const cargarDatos = async () => {
+    const cargarDatos = useCallback(async (silencioso = false) => {
         try {
             const [resC, resM, resP] = await Promise.all([
                 axiosClient.get('/recepcion/citas'),
@@ -31,18 +31,39 @@ export default function ConsultaMedica({ triajes = {} }) {
             setMascotas(resM.data);
             setProductos(resP.data.map((x) => x.producto || x));
         } catch (err) {
-            mostrarError(extractError(err));
+            if (!silencioso) mostrarError(extractError(err));
         }
-    };
+    }, [mostrarError]);
 
     useEffect(() => {
         cargarDatos();
-    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+        const intervalo = setInterval(() => {
+            if (document.visibilityState === 'visible') cargarDatos(true);
+        }, 12000);
+        const alVolver = () => {
+            if (document.visibilityState === 'visible') cargarDatos(true);
+        };
+        document.addEventListener('visibilitychange', alVolver);
+        return () => {
+            clearInterval(intervalo);
+            document.removeEventListener('visibilitychange', alVolver);
+        };
+    }, [cargarDatos]);
+
+    useEffect(() => {
+        if (!atencionForm.idCita) return;
+        const sigueEnAtencion = citas.some(
+            (c) => String(c.idCita) === String(atencionForm.idCita) && c.estado === 'En Atención' && !esEstetica(c)
+        );
+        if (!sigueEnAtencion) {
+            setAtencionForm((f) => ({ ...f, idCita: '' }));
+        }
+    }, [citas, atencionForm.idCita]);
 
     const idMascotaDe = (c) => c.mascota?.idMascota ?? c.idMascota;
     const mascotaDe = (c) => c.mascota || mascotas.find((m) => m.idMascota === c.idMascota);
-    const citasPendientes = citas.filter((c) => c.estado !== 'Atendida' && c.estado !== 'Cancelada' && !esEstetica(c));
-    const listosIds = Object.keys(triajes).map((id) => Number(id));
+    const citasPendientes = citas.filter((c) => c.estado === 'En Atención' && !esEstetica(c));
+    const listosIds = citasPendientes.map((c) => c.idCita);
 
     const verHistoria = async (idMascota) => {
         if (!idMascota) {
@@ -117,13 +138,14 @@ export default function ConsultaMedica({ triajes = {} }) {
             setDetallesReceta([]);
             setAtencionForm({ ...ATENCION_VACIA, idMascota: mascotaActual });
             if (mascotaActual) verHistoria(mascotaActual);
-            cargarDatos();
+            await cargarDatos(true);
         } catch (err) {
             mostrarError(extractError(err));
         }
     };
 
-    const triajeActivo = triajes[atencionForm.idCita];
+    const citaActiva = citasPendientes.find((c) => String(c.idCita) === String(atencionForm.idCita));
+    const triajeActivo = triajes[atencionForm.idCita] || citaActiva?.triaje;
     const mascotaActiva = mascotas.find((m) => String(m.idMascota) === String(atencionForm.idMascota));
     const atencionesPrevias = historia?.atenciones || historia?.historiaClinica?.atenciones || [];
     const expediente = historia?.historiaClinica || historia;
@@ -134,10 +156,10 @@ export default function ConsultaMedica({ triajes = {} }) {
                 titulo="Consulta médica y receta electrónica"
                 descripcion="Evaluación clínica, revisión de expediente digital y prescripción vinculada a farmacia."
             >
-        <span className="badge badge-ok">
-          <span className="material-symbols-outlined" aria-hidden="true">medical_services</span>
-          Consultorio veterinario
-        </span>
+                <span className="badge badge-ok">
+                    <span className="material-symbols-outlined" aria-hidden="true">medical_services</span>
+                    Consultorio veterinario
+                </span>
             </PageHeader>
 
             <Alerta msg={msg} onCerrar={limpiar} />
@@ -149,6 +171,7 @@ export default function ConsultaMedica({ triajes = {} }) {
                 onSelect={seleccionarCita}
                 listos={listosIds}
                 etiquetaListo="Triaje listo"
+                mensajeVacio="No hay pacientes con triaje completado esperando consulta médica."
             />
 
             <div className={`layout ${historia ? 'layout-7-5' : ''}`}>
@@ -158,7 +181,7 @@ export default function ConsultaMedica({ triajes = {} }) {
                             <span className="card-title-dot" />
                             Registro de atención clínica
                         </h2>
-                        <span className="card-hint">Descuento automático en farmacia</span>
+                        <span className="card-hint">Descuento de stock al cobrar en Caja</span>
                     </div>
 
                     <ConstantesVitales triaje={triajeActivo} especie={mascotaActiva?.especie} />
@@ -185,17 +208,24 @@ export default function ConsultaMedica({ triajes = {} }) {
                                 </select>
                             </div>
                             <div className="form-group">
-                                <label htmlFor="aten-cita">Cita asociada</label>
+                                <label htmlFor="aten-cita">Cita asociada (con triaje)</label>
                                 <select
                                     id="aten-cita"
                                     value={atencionForm.idCita}
-                                    onChange={(e) => setAtencionForm({ ...atencionForm, idCita: e.target.value })}
+                                    onChange={(e) => {
+                                        const cita = citasPendientes.find((c) => String(c.idCita) === e.target.value);
+                                        if (cita) {
+                                            seleccionarCita(cita);
+                                        } else {
+                                            setAtencionForm({ ...atencionForm, idCita: '' });
+                                        }
+                                    }}
                                     required
                                 >
-                                    <option value="">-- Seleccione turno --</option>
+                                    <option value="">-- Seleccione turno en atención --</option>
                                     {citasPendientes.map((c) => (
                                         <option key={c.idCita} value={c.idCita}>
-                                            Turno #{c.idCita} ({c.estado})
+                                            Turno #{c.idCita} - {mascotaDe(c)?.nombre || `Mascota #${c.idMascota}`} ({c.estado})
                                         </option>
                                     ))}
                                 </select>
@@ -237,8 +267,8 @@ export default function ConsultaMedica({ triajes = {} }) {
                             <div className="sub-box-title">
                                 <span>Prescripción de medicamentos</span>
                                 <span>
-                  {detallesReceta.length} {detallesReceta.length === 1 ? 'fármaco añadido' : 'fármacos añadidos'}
-                </span>
+                                    {detallesReceta.length} {detallesReceta.length === 1 ? 'fármaco añadido' : 'fármacos añadidos'}
+                                </span>
                             </div>
                             <div className="rx-row">
                                 <div className="form-group is-flush">
@@ -307,15 +337,15 @@ export default function ConsultaMedica({ triajes = {} }) {
                                 <ul className="item-chip-list">
                                     {detallesReceta.map((d, idx) => (
                                         <li key={idx} className={`item-chip ${d.stockBajo ? 'is-warn' : ''}`}>
-                      <span>
-                        <strong>{d.nombreProducto}</strong> · Dosis: {d.dosis}
-                          {d.frecuencia ? ` · ${d.frecuencia}` : ''} · {d.dias} {d.dias === 1 ? 'día' : 'días'}
-                          {d.stockBajo && (
-                              <span className="badge badge-warn" style={{ marginLeft: '0.5rem' }}>
-                            Stock bajo
-                          </span>
-                          )}
-                      </span>
+                                            <span>
+                                                <strong>{d.nombreProducto}</strong> · Dosis: {d.dosis}
+                                                {d.frecuencia ? ` · ${d.frecuencia}` : ''} · {d.dias} {d.dias === 1 ? 'día' : 'días'}
+                                                {d.stockBajo && (
+                                                    <span className="badge badge-warn" style={{ marginLeft: '0.5rem' }}>
+                                                        Stock bajo
+                                                    </span>
+                                                )}
+                                            </span>
                                             <button
                                                 type="button"
                                                 className="btn btn-danger-outline btn-sm"

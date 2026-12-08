@@ -4,7 +4,7 @@ import Alerta, { useMensaje } from '../../components/Alerta';
 import Modal, { ModalConfirmar } from '../../components/Modal';
 import PageHeader from '../../components/PageHeader';
 
-const FILTROS = ['Todas', 'Programada', 'Confirmada', 'Atendida', 'Cancelada'];
+const FILTROS = ['Todas', 'Programada', 'Confirmada', 'En Atención', 'Atendida', 'Cancelada'];
 const CITA_VACIA = { idMascota: '', fechaHora: '', tipoServicio: 'Consulta Médica' };
 
 const claseEstado = (estado) =>
@@ -12,7 +12,7 @@ const claseEstado = (estado) =>
         ? 'badge-ok'
         : estado === 'Cancelada'
             ? 'badge-danger'
-            : estado === 'Confirmada'
+            : estado === 'Confirmada' || estado === 'En Atención'
                 ? 'badge-info'
                 : 'badge-warn';
 
@@ -198,7 +198,7 @@ export default function Citas({ mascotaInicial = '', onLimpiarMascotaInicial, on
     };
 
     const hoy = hoyLocal();
-    const citasProgramadas = citas.filter((c) => c.estado === 'Programada' || c.estado === 'Confirmada').length;
+    const citasProgramadas = citas.filter((c) => ['Programada', 'Confirmada', 'En Atención'].includes(c.estado)).length;
     const citasHoy = citas.filter((c) => c.fechaHora?.startsWith(hoy) && c.estado !== 'Cancelada').length;
     const citasAtendidas = citas.filter((c) => c.estado === 'Atendida').length;
 
