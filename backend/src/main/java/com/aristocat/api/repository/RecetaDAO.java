@@ -8,4 +8,5 @@ import java.util.Optional;
 @Repository
 public interface RecetaDAO extends JpaRepository<RecetaMedica, Integer> {
     Optional<RecetaMedica> findByAtencionMedicaIdAtencion(Integer idAtencion);
+    Optional<RecetaMedica> findByAtencionMedicaCitaIdCita(Integer idCita);
 }

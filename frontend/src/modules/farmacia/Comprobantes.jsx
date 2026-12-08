@@ -74,8 +74,13 @@ export default function Comprobantes({ citaInicial = null }) {
         }
     };
 
-    // Cargar una cita atendida hacia el formulario de cobro
-    const cargarCitaEnCaja = (cita, listaMascotas = mascotas, listaClientes = clientes) => {
+    // Cargar una cita atendida + sus medicamentos recetados hacia el formulario de cobro
+    const cargarCitaEnCaja = async (
+        cita,
+        listaMascotas = mascotas,
+        listaClientes = clientes,
+        listaProductos = productos
+    ) => {
         limpiar();
 
         const idCita = cita.idCita ?? cita.id;
@@ -97,7 +102,7 @@ export default function Comprobantes({ citaInicial = null }) {
 
         const servicio = cita.tipoServicio || cita.motivo || 'Consulta Médica';
 
-        setItems((prev) => [
+        const nuevosItems = [
             {
                 key: `cita-${idCita}`,
                 tipo: 'SERVICIO',
@@ -107,8 +112,60 @@ export default function Comprobantes({ citaInicial = null }) {
                 precioUnitario: precioReferencialServicio(servicio),
                 stockMax: null,
             },
-            ...prev.filter((i) => !String(i.key).startsWith('cita-')),
-        ]);
+        ];
+
+        try {
+            const { data: recetaData } = await axiosClient.get(`/clinica/recetas/cita/${idCita}`);
+            const detallesReceta = recetaData?.items || [];
+            const advertenciasStock = [];
+
+            detallesReceta.forEach((det) => {
+                const idProd = det.idProducto;
+                if (!idProd) return;
+
+                const prodCatalogo = listaProductos.find(
+                    (p) => String(p.idProducto ?? p.id) === String(idProd)
+                );
+                if (!prodCatalogo) return;
+
+                const stockDisponible = Number(prodCatalogo.stockActual ?? prodCatalogo.stock ?? 0);
+                const cantSolicitada = Math.max(1, Number(det.cantidad) || 1);
+                const precioProd = Number(
+                    prodCatalogo.precioUnitario ?? prodCatalogo.precioVenta ?? prodCatalogo.precio ?? 0
+                );
+
+                if (stockDisponible <= 0) {
+                    advertenciasStock.push(`${prodCatalogo.nombre} (sin stock)`);
+                    return;
+                }
+
+                nuevosItems.push({
+                    key: `prod-${idProd}`,
+                    tipo: 'PRODUCTO',
+                    productoId: idProd,
+                    descripcion: prodCatalogo.nombre,
+                    cantidad: Math.min(cantSolicitada, stockDisponible),
+                    precioUnitario: precioProd,
+                    stockMax: stockDisponible,
+                });
+
+                if (cantSolicitada > stockDisponible) {
+                    advertenciasStock.push(
+                        `${prodCatalogo.nombre} (recetado: ${cantSolicitada}, disponible: ${stockDisponible})`
+                    );
+                }
+            });
+
+            if (advertenciasStock.length > 0) {
+                mostrarError(`Revisa el stock de la receta: ${advertenciasStock.join(', ')}.`);
+            }
+        } catch (err) {
+            if (err?.response?.status !== 400 && err?.response?.status !== 404) {
+                mostrarError(extractError(err));
+            }
+        }
+
+        setItems(nuevosItems);
     };
 
     // Carga inicial de datos desde el backend
@@ -138,12 +195,17 @@ export default function Comprobantes({ citaInicial = null }) {
                 await obtenerHistorial();
 
                 if (citaInicial) {
-                    cargarCitaEnCaja(citaInicial, listaMascotas, listaClientes);
+                    await cargarCitaEnCaja(citaInicial, listaMascotas, listaClientes, listaProductos);
                 } else {
                     const citaGuardada = sessionStorage.getItem('citaParaCobrar');
                     if (citaGuardada) {
                         try {
-                            cargarCitaEnCaja(JSON.parse(citaGuardada), listaMascotas, listaClientes);
+                            await cargarCitaEnCaja(
+                                JSON.parse(citaGuardada),
+                                listaMascotas,
+                                listaClientes,
+                                listaProductos
+                            );
                         } finally {
                             sessionStorage.removeItem('citaParaCobrar');
                         }

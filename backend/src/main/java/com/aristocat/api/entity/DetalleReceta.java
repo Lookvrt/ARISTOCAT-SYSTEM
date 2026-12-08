@@ -32,4 +32,7 @@ public class DetalleReceta {
 
     @Column(name = "dias")
     private Integer dias;
+
+    @Column(name = "cantidad")
+    private Integer cantidad;
 }

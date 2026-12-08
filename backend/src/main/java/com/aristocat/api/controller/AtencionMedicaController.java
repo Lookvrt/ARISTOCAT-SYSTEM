@@ -36,4 +36,9 @@ public class AtencionMedicaController {
     public ResponseEntity<Map<String, Object>> consultarHistoria(@PathVariable Integer idMascota) {
         return ResponseEntity.ok(atencionMedicaService.consultarHistoriaClinica(idMascota));
     }
+
+    @GetMapping("/recetas/cita/{idCita}")
+    public ResponseEntity<Map<String, Object>> obtenerRecetaPorCita(@PathVariable Integer idCita) {
+        return ResponseEntity.ok(atencionMedicaService.obtenerRecetaPorCita(idCita));
+    }
 }

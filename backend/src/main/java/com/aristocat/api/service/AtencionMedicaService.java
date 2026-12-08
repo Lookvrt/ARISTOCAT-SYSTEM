@@ -26,9 +26,8 @@ public class AtencionMedicaService {
     private final RecetaDAO recetaDAO;
     private final DetalleRecetaDAO detalleRecetaDAO;
     private final ProductoDAO productoDAO;
-    private final LoteService loteService;
 
-    // CUS-04: Registrar Triaje
+    // Registrar Triaje (solo para citas confirmadas en recepción)
     @Transactional
     public Triaje registrarTriaje(TriajeRequest request) {
         Cita cita = citaDAO.findById(request.getIdCita())
@@ -40,6 +39,11 @@ public class AtencionMedicaService {
 
         if (triajeDAO.findByCitaIdCita(cita.getIdCita()).isPresent()) {
             throw new IllegalStateException("Esta cita ya cuenta con un registro de triaje.");
+        }
+
+        if (!"Confirmada".equalsIgnoreCase(cita.getEstado())) {
+            throw new IllegalStateException(
+                    "La cita debe estar confirmada en recepción antes de pasar a triaje.");
         }
 
         Triaje triaje = Triaje.builder()
@@ -61,16 +65,15 @@ public class AtencionMedicaService {
                 .orElseThrow(() -> new IllegalArgumentException("La cita aún no tiene triaje registrado."));
     }
 
-    // CUS-05: Registrar Historia Clínica y Receta Médica (<<include>> CUS-04)
+    // Registrar Historia Clínica y Receta Médica
     @Transactional
     public Map<String, Object> registrarAtencionYReceta(AtencionMedicaRequest request) {
         Cita cita = citaDAO.findById(request.getIdCita())
                 .orElseThrow(() -> new IllegalArgumentException("Cita no encontrada."));
 
-        // Regla <<include>> CUS-04: exige triaje previo
         Triaje triaje = triajeDAO.findByCitaIdCita(cita.getIdCita())
                 .orElseThrow(() -> new IllegalStateException(
-                        "Precondición incumplida (CUS-04): El paciente debe pasar por Triaje antes de la consulta médica."));
+                        "El paciente debe pasar primero por triaje antes de registrar la consulta médica."));
 
         if (atencionMedicaDAO.existsByCitaIdCita(cita.getIdCita())) {
             throw new IllegalStateException("Esta cita ya tiene una atención médica registrada.");
@@ -108,22 +111,20 @@ public class AtencionMedicaService {
                 Producto prod = productoDAO.findById(item.getIdProducto())
                         .orElseThrow(() -> new IllegalArgumentException("Producto farmacéutico no encontrado."));
 
-                int cantDescontar = (item.getCantidad() != null && item.getCantidad() > 0) ? item.getCantidad() : 1;
-                if (prod.getStockActual() < cantDescontar) {
+                int cantRecetada = (item.getCantidad() != null && item.getCantidad() > 0) ? item.getCantidad() : 1;
+                if (prod.getStockActual() < cantRecetada) {
                     throw new IllegalStateException("Stock insuficiente en farmacia para: " + prod.getNombre()
                             + " (Disponible: " + prod.getStockActual() + ")");
                 }
 
-                prod.setStockActual(prod.getStockActual() - cantDescontar);
-                productoDAO.save(prod);
-                loteService.descontarPorVencimiento(prod.getIdProducto(), cantDescontar);
-
+                // No se descuenta stock ni lotes aquí; se descuenta al emitir el comprobante en Caja
                 DetalleReceta detalle = DetalleReceta.builder()
                         .recetaMedica(recetaGuardada)
                         .producto(prod)
                         .dosis(item.getDosis())
                         .frecuencia(item.getFrecuencia())
                         .dias(item.getDias())
+                        .cantidad(cantRecetada)
                         .build();
                 detallesGuardados.add(detalleRecetaDAO.save(detalle));
             }
@@ -139,6 +140,34 @@ public class AtencionMedicaService {
                 "detallesReceta", detallesGuardados
         );
     }
+
+    public Map<String, Object> obtenerRecetaPorCita(Integer idCita) {
+        RecetaMedica receta = recetaDAO.findByAtencionMedicaCitaIdCita(idCita)
+                .orElseThrow(() -> new IllegalArgumentException("La cita no tiene receta médica registrada."));
+
+        List<Map<String, Object>> items = detalleRecetaDAO.findByRecetaMedicaIdReceta(receta.getIdReceta())
+                .stream()
+                .map(d -> {
+                    Producto prod = d.getProducto();
+                    return Map.<String, Object>of(
+                            "idDetalle", d.getIdDetalle(),
+                            "idProducto", prod != null ? prod.getIdProducto() : 0,
+                            "descripcion", prod != null && prod.getNombre() != null ? prod.getNombre() : "Sin descripción",
+                            "cantidad", d.getCantidad() != null && d.getCantidad() > 0 ? d.getCantidad() : 1,
+                            "dosis", d.getDosis() != null ? d.getDosis() : "",
+                            "frecuencia", d.getFrecuencia() != null ? d.getFrecuencia() : "",
+                            "dias", d.getDias() != null ? d.getDias() : 0
+                    );
+                })
+                .toList();
+
+        return Map.of(
+                "idReceta", receta.getIdReceta(),
+                "indicaciones", receta.getIndicaciones() != null ? receta.getIndicaciones() : "",
+                "items", items
+        );
+    }
+
 
     public Map<String, Object> consultarHistoriaClinica(Integer idMascota) {
         HistoriaClinica hc = historiaClinicaDAO.findByMascotaIdMascota(idMascota)
