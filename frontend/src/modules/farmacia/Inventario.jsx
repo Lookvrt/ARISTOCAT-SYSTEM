@@ -11,6 +11,17 @@ const FILTROS = [
     ['OPTIMO', 'Óptimo'],
 ];
 
+const CATEGORIAS = ['Fármaco', 'Vacuna', 'PetShop', 'Insumo'];
+
+const PRODUCTO_VACIO = {
+    codigo: '',
+    nombre: '',
+    categoria: 'Fármaco',
+    stockActual: '0',
+    stockMinimo: '5',
+    precioUnitario: '',
+};
+
 const claseSemaforo = (sem) => (sem === 'CRITICO' ? 'badge-danger' : sem === 'BAJO' ? 'badge-warn' : 'badge-ok');
 const etiquetaSemaforo = (sem) => (sem === 'CRITICO' ? 'Crítico' : sem === 'BAJO' ? 'Bajo' : 'Óptimo');
 
@@ -29,7 +40,11 @@ export default function Inventario() {
     const [filtro, setFiltro] = useState('TODOS');
     const [busqueda, setBusqueda] = useState('');
 
-    // Modal de ingreso al Kardex
+    // Modal: Nuevo producto en catálogo
+    const [modalNuevo, setModalNuevo] = useState(false);
+    const [productoForm, setProductoForm] = useState(PRODUCTO_VACIO);
+
+    // Modal: Ingreso al Kardex
     const [modalIngreso, setModalIngreso] = useState(null); // { producto, cantidad, codigoLote, fechaVencimiento }
     const [errorModal, setErrorModal] = useState('');
     const [guardando, setGuardando] = useState(false);
@@ -47,6 +62,77 @@ export default function Inventario() {
         cargarInventario();
     }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // --- Nuevo producto ---
+    const abrirModalNuevo = () => {
+        setErrorModal('');
+        setProductoForm(PRODUCTO_VACIO);
+        setModalNuevo(true);
+    };
+
+    const codigoNormalizado = productoForm.codigo.trim().toUpperCase();
+    const codigoDuplicado =
+        Boolean(codigoNormalizado) &&
+        inventario.some((row) => (row.producto || row).codigo?.trim().toUpperCase() === codigoNormalizado);
+
+    const precioInvalido =
+        productoForm.precioUnitario !== '' &&
+        (Number.isNaN(Number(productoForm.precioUnitario)) || Number(productoForm.precioUnitario) <= 0);
+
+    const stockActualInvalido =
+        productoForm.stockActual === '' ||
+        Number.isNaN(Number(productoForm.stockActual)) ||
+        Number(productoForm.stockActual) < 0;
+
+    const stockMinimoInvalido =
+        productoForm.stockMinimo === '' ||
+        Number.isNaN(Number(productoForm.stockMinimo)) ||
+        Number(productoForm.stockMinimo) < 0;
+
+    const guardarNuevoProducto = async (e) => {
+        e.preventDefault();
+        if (codigoDuplicado) return;
+
+        const nombreLimpio = productoForm.nombre.trim();
+        const precio = Number(productoForm.precioUnitario);
+        const stockAct = Number(productoForm.stockActual);
+        const stockMin = Number(productoForm.stockMinimo);
+
+        if (!codigoNormalizado || !nombreLimpio) {
+            setErrorModal('Completa el código y el nombre del producto.');
+            return;
+        }
+        if (Number.isNaN(precio) || precio <= 0) {
+            setErrorModal('El precio unitario debe ser mayor a S/ 0.00.');
+            return;
+        }
+        if (Number.isNaN(stockAct) || stockAct < 0 || Number.isNaN(stockMin) || stockMin < 0) {
+            setErrorModal('Las cantidades de stock no pueden ser negativas.');
+            return;
+        }
+
+        setGuardando(true);
+        setErrorModal('');
+        try {
+            await axiosClient.post('/inventario/productos', {
+                codigo: codigoNormalizado,
+                nombre: nombreLimpio,
+                categoria: productoForm.categoria,
+                stockActual: Math.trunc(stockAct),
+                stockMinimo: Math.trunc(stockMin),
+                precioUnitario: Number(precio.toFixed(2)),
+            });
+            setModalNuevo(false);
+            setProductoForm(PRODUCTO_VACIO);
+            ok(`Producto "${nombreLimpio}" (${codigoNormalizado}) agregado al catálogo.`);
+            cargarInventario();
+        } catch (err) {
+            setErrorModal(extractError(err));
+        } finally {
+            setGuardando(false);
+        }
+    };
+
+    // --- Ingreso al Kardex ---
     const abrirModalIngreso = (producto) => {
         setErrorModal('');
         setModalIngreso({
@@ -112,16 +198,22 @@ export default function Inventario() {
         return !q || `${p.codigo} ${p.nombre} ${p.categoria}`.toLowerCase().includes(q);
     });
 
+    const esPetShop = productoForm.categoria === 'PetShop';
+
     return (
         <div>
             <PageHeader
                 titulo="Inventario de farmacia y PetShop"
                 descripcion="Control de existencias, lotes, vencimientos y reposición en el Kardex."
             >
-        <span className="badge badge-ok">
-          <span className="material-symbols-outlined" aria-hidden="true">inventory_2</span>
-          Almacén central
-        </span>
+                <span className="badge badge-ok">
+                    <span className="material-symbols-outlined" aria-hidden="true">inventory_2</span>
+                    Almacén central
+                </span>
+                <button type="button" className="btn btn-accent btn-sm" onClick={abrirModalNuevo}>
+                    <span className="material-symbols-outlined" aria-hidden="true">add_box</span>
+                    Nuevo producto
+                </button>
             </PageHeader>
 
             <div className="kpi-strip">
@@ -142,9 +234,9 @@ export default function Inventario() {
                         <div className="kpi-note">{alertasStock > 0 ? 'Requieren reposición en el Kardex' : 'Inventario al día'}</div>
                     </div>
                     <div className={`kpi-badge ${alertasStock > 0 ? 'kpi-badge-warn' : 'kpi-badge-mint'}`}>
-            <span className="material-symbols-outlined" aria-hidden="true">
-              {alertasStock > 0 ? 'warning' : 'check_circle'}
-            </span>
+                        <span className="material-symbols-outlined" aria-hidden="true">
+                            {alertasStock > 0 ? 'warning' : 'check_circle'}
+                        </span>
                     </div>
                 </div>
                 <div className="kpi-card">
@@ -211,7 +303,11 @@ export default function Inventario() {
                         <tbody>
                         {filas.length === 0 ? (
                             <tr className="is-empty">
-                                <td colSpan={7}>No hay productos que coincidan con el filtro.</td>
+                                <td colSpan={7}>
+                                    {inventario.length === 0
+                                        ? 'Aún no hay productos registrados. Haz clic en "Nuevo producto" para agregar el primero.'
+                                        : 'No hay productos que coincidan con el filtro.'}
+                                </td>
                             </tr>
                         ) : (
                             filas.map((row) => {
@@ -228,15 +324,15 @@ export default function Inventario() {
                                             <span className="cell-sub">{p.categoria}</span>
                                         </td>
                                         <td>
-                        <span className="cell-num">
-                          {p.stockActual} / {p.stockMinimo}
-                        </span>
+                                            <span className="cell-num">
+                                                {p.stockActual} / {p.stockMinimo}
+                                            </span>
                                             <span
                                                 className={`meter ${sem === 'CRITICO' ? 'is-danger' : sem === 'BAJO' ? 'is-warn' : ''}`}
                                                 aria-hidden="true"
                                             >
-                          <span style={{ width: `${pct}%` }} />
-                        </span>
+                                                <span style={{ width: `${pct}%` }} />
+                                            </span>
                                         </td>
                                         <td className="cell-num">S/ {Number(p.precioUnitario).toFixed(2)}</td>
                                         <td>
@@ -271,6 +367,171 @@ export default function Inventario() {
                     </table>
                 </div>
             </section>
+
+            {/* Modal: Nuevo producto */}
+            {modalNuevo && (
+                <Modal
+                    titulo="Nuevo producto"
+                    onCerrar={() => !guardando && setModalNuevo(false)}
+                    error={errorModal}
+                >
+                    <form onSubmit={guardarNuevoProducto}>
+                        <div className="grid-form-2">
+                            <div className="form-group">
+                                <label htmlFor="prod-codigo">Código</label>
+                                <input
+                                    id="prod-codigo"
+                                    className="is-mono"
+                                    maxLength={30}
+                                    placeholder="Ej: MED-015 o PET-008"
+                                    value={productoForm.codigo}
+                                    onChange={(e) => {
+                                        setErrorModal('');
+                                        setProductoForm({ ...productoForm, codigo: e.target.value });
+                                    }}
+                                    required
+                                    autoFocus
+                                />
+                            </div>
+
+                            <div className="form-group">
+                                <label htmlFor="prod-categoria">Categoría</label>
+                                <select
+                                    id="prod-categoria"
+                                    value={productoForm.categoria}
+                                    onChange={(e) => {
+                                        setErrorModal('');
+                                        setProductoForm({ ...productoForm, categoria: e.target.value });
+                                    }}
+                                >
+                                    {CATEGORIAS.map((cat) => (
+                                        <option key={cat} value={cat}>
+                                            {cat}
+                                        </option>
+                                    ))}
+                                </select>
+                            </div>
+                        </div>
+
+                        {codigoDuplicado && (
+                            <div className="hint hint-danger" role="status" style={{ marginBottom: '0.75rem' }}>
+                                <span className="material-symbols-outlined" aria-hidden="true">error</span>
+                                Ya existe un producto registrado con el código {codigoNormalizado}.
+                            </div>
+                        )}
+
+                        <div className="form-group">
+                            <label htmlFor="prod-nombre">Nombre del producto</label>
+                            <input
+                                id="prod-nombre"
+                                maxLength={100}
+                                placeholder={
+                                    esPetShop
+                                        ? 'Ej: Pelota mordedora de goma mediana'
+                                        : 'Ej: Amoxicilina 500mg · Caja x 10'
+                                }
+                                value={productoForm.nombre}
+                                onChange={(e) => {
+                                    setErrorModal('');
+                                    setProductoForm({ ...productoForm, nombre: e.target.value });
+                                }}
+                                required
+                            />
+                        </div>
+
+                        <div className="grid-form-2">
+                            <div className="form-group">
+                                <label htmlFor="prod-stock-actual">Stock inicial</label>
+                                <input
+                                    id="prod-stock-actual"
+                                    className="is-mono"
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    value={productoForm.stockActual}
+                                    onChange={(e) => {
+                                        setErrorModal('');
+                                        setProductoForm({ ...productoForm, stockActual: e.target.value });
+                                    }}
+                                    required
+                                />
+                                {stockActualInvalido && <span className="field-error">Debe ser 0 o mayor.</span>}
+                            </div>
+
+                            <div className="form-group">
+                                <label htmlFor="prod-stock-minimo">Stock mínimo de alerta</label>
+                                <input
+                                    id="prod-stock-minimo"
+                                    className="is-mono"
+                                    type="number"
+                                    min="0"
+                                    step="1"
+                                    value={productoForm.stockMinimo}
+                                    onChange={(e) => {
+                                        setErrorModal('');
+                                        setProductoForm({ ...productoForm, stockMinimo: e.target.value });
+                                    }}
+                                    required
+                                />
+                                {stockMinimoInvalido && <span className="field-error">Debe ser 0 o mayor.</span>}
+                            </div>
+                        </div>
+
+                        <div className="form-group">
+                            <label htmlFor="prod-precio">Precio unitario (S/)</label>
+                            <input
+                                id="prod-precio"
+                                className="is-mono"
+                                type="number"
+                                min="0.01"
+                                step="0.01"
+                                placeholder="0.00"
+                                value={productoForm.precioUnitario}
+                                onChange={(e) => {
+                                    setErrorModal('');
+                                    setProductoForm({ ...productoForm, precioUnitario: e.target.value });
+                                }}
+                                required
+                            />
+                            {precioInvalido && <span className="field-error">Ingresa un precio mayor a S/ 0.00.</span>}
+                        </div>
+
+                        <div className="hint hint-ok" role="status">
+                            <span className="material-symbols-outlined" aria-hidden="true">
+                                {esPetShop ? 'toys' : 'event_note'}
+                            </span>
+                            {esPetShop
+                                ? 'Artículo PetShop sin caducidad: se registrará en catálogo sin fecha de vencimiento.'
+                                : 'Si este artículo maneja lotes con fecha de vencimiento, podrás registrarlos luego desde «+ Ingreso» en el Kardex.'}
+                        </div>
+
+                        <div className="modal-actions">
+                            <button
+                                type="button"
+                                className="btn btn-outline"
+                                disabled={guardando}
+                                onClick={() => setModalNuevo(false)}
+                            >
+                                Cancelar
+                            </button>
+                            <button
+                                type="submit"
+                                className="btn btn-accent"
+                                disabled={
+                                    guardando ||
+                                    codigoDuplicado ||
+                                    precioInvalido ||
+                                    stockActualInvalido ||
+                                    stockMinimoInvalido
+                                }
+                            >
+                                <span className="material-symbols-outlined" aria-hidden="true">add_box</span>
+                                {guardando ? 'Guardando...' : 'Guardar producto'}
+                            </button>
+                        </div>
+                    </form>
+                </Modal>
+            )}
 
             {/* Modal: Ingreso al Kardex */}
             {modalIngreso && (
@@ -340,7 +601,9 @@ export default function Inventario() {
                             </div>
                         ) : (
                             <p className="field-hint">
-                                Si el producto no maneja lote (por ejemplo, accesorios PetShop), deja lote y vencimiento vacíos.
+                                {modalIngreso.producto.categoria === 'PetShop'
+                                    ? 'Producto PetShop (sin caducidad): deja código de lote y vencimiento vacíos.'
+                                    : 'Si el producto no maneja lote (por ejemplo, accesorios PetShop), deja lote y vencimiento vacíos.'}
                             </p>
                         )}
 
