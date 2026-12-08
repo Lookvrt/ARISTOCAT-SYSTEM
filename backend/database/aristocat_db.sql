@@ -121,6 +121,36 @@ CREATE TABLE IF NOT EXISTS lote_producto (
     CONSTRAINT fk_lote_producto FOREIGN KEY (id_producto) REFERENCES producto(id_producto)
 );
 
+-- Comprobantes de pago emitidos (CUS-08). Serie B001 (boleta) / F001 (factura) + correlativo de 8 dígitos.
+CREATE TABLE IF NOT EXISTS comprobante (
+    id_comprobante INT AUTO_INCREMENT PRIMARY KEY,
+    tipo_comprobante VARCHAR(10) NOT NULL,
+    serie CHAR(4) NOT NULL,
+    correlativo INT NOT NULL,
+    numero_comprobante VARCHAR(15) NOT NULL UNIQUE,
+    fecha_emision DATETIME NOT NULL,
+    documento_cliente VARCHAR(11) NOT NULL,
+    nombre_cliente VARCHAR(150) NOT NULL,
+    id_cita INT NULL,
+    subtotal DECIMAL(10,2) NOT NULL,
+    igv DECIMAL(10,2) NOT NULL,
+    total DECIMAL(10,2) NOT NULL,
+    CONSTRAINT uq_comprobante_serie_correlativo UNIQUE (serie, correlativo),
+    CONSTRAINT fk_comprobante_cita FOREIGN KEY (id_cita) REFERENCES cita(id_cita)
+);
+
+CREATE TABLE IF NOT EXISTS detalle_comprobante (
+    id_detalle_comprobante INT AUTO_INCREMENT PRIMARY KEY,
+    id_comprobante INT NOT NULL,
+    id_producto INT NULL,
+    descripcion VARCHAR(200) NOT NULL,
+    cantidad INT NOT NULL,
+    precio_unitario DECIMAL(10,2) NOT NULL,
+    subtotal DECIMAL(10,2) NOT NULL,
+    CONSTRAINT fk_detalle_comprobante FOREIGN KEY (id_comprobante) REFERENCES comprobante(id_comprobante),
+    CONSTRAINT fk_detalle_comprobante_producto FOREIGN KEY (id_producto) REFERENCES producto(id_producto)
+);
+
 -- Datos iniciales (7 roles operativos)
 -- Contraseña de prueba para todos los usuarios: 123456 (hash BCrypt)
 INSERT IGNORE INTO usuario (username, password_hash, nombre_completo, rol, activo) VALUES

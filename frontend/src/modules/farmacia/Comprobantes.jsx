@@ -295,39 +295,37 @@ export default function Comprobantes({ citaInicial = null }) {
 
         try {
             setEnviando(true);
+            // Payload alineado con ComprobanteRequest / ItemComprobanteRequest del backend
             const payload = {
                 tipoComprobante,
-                numeroDocumento: documento || '00000000',
+                dniCliente: documento || '00000000',
                 nombreCliente: nombreCliente.trim() || 'CLIENTE VARIOS',
-                citaId: citaSeleccionadaId,
                 idCita: citaSeleccionadaId,
-                subtotal: Number(subtotal.toFixed(2)),
-                igv: Number(igv.toFixed(2)),
-                total: Number(total.toFixed(2)),
-                detalles: items.map((item) => ({
-                    tipo: item.tipo,
-                    productoId: item.productoId,
+                items: items.map((item) => ({
                     idProducto: item.productoId,
                     descripcion: item.descripcion,
                     cantidad: item.cantidad,
                     precioUnitario: item.precioUnitario,
-                    subtotal: Number((item.cantidad * item.precioUnitario).toFixed(2)),
                 })),
             };
 
             const { data } = await axiosClient.post('/inventario/comprobantes', payload);
 
-            const numeroGenerado =
-                data?.numeroComprobante ||
-                data?.numero ||
-                `${tipoComprobante === 'FACTURA' ? 'F001' : 'B001'}-${String(
-                    data?.idComprobante || data?.id || Date.now().toString().slice(-6)
-                ).padStart(6, '0')}`;
-
+            // El voucher se arma con lo que el backend registró (número correlativo, fecha y totales)
             setComprobanteEmitido({
-                ...payload,
-                numero: numeroGenerado,
-                fecha: new Date().toLocaleString('es-PE'),
+                tipoComprobante: data.tipoComprobante,
+                numero: data.numeroComprobante,
+                fecha: new Date(data.fechaEmision).toLocaleString('es-PE'),
+                nombreCliente: data.nombreCliente,
+                numeroDocumento: data.dniCliente,
+                detalles: data.items.map((d) => ({
+                    cantidad: d.cantidad,
+                    descripcion: d.descripcion,
+                    subtotal: Number((d.cantidad * d.precioUnitario).toFixed(2)),
+                })),
+                subtotal: Number(data.subtotal),
+                igv: Number(data.igv),
+                total: Number(data.total),
             });
 
             if (citaSeleccionadaId) {
@@ -336,7 +334,18 @@ export default function Comprobantes({ citaInicial = null }) {
                 );
             }
 
-            ok(`${tipoComprobante === 'FACTURA' ? 'Factura' : 'Boleta'} ${numeroGenerado} emitida correctamente.`);
+            ok(`${data.tipoComprobante === 'FACTURA' ? 'Factura' : 'Boleta'} ${data.numeroComprobante} emitida correctamente.`);
+
+            // Refresca el stock mostrado en el selector (el comprobante ya quedó emitido)
+            try {
+                const resProductos = await axiosClient.get('/inventario/productos');
+                setProductos(
+                    Array.isArray(resProductos.data) ? resProductos.data.map((x) => x.producto || x) : []
+                );
+            } catch {
+                /* el stock se actualizará al recargar la pantalla */
+            }
+
             setItems([]);
             setDocumento('');
             setNombreCliente('');
